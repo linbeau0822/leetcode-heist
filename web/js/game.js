@@ -2,12 +2,13 @@
 // (1 pixel = 4 world units) and scaled up with nearest-neighbour filtering.
 import { BLOCK, ROAD, SIDE, CELL, DIFF_COLOR, STATUS_COLOR, roadX, solidsNear, route, rng } from './world.js';
 import { P, dark, drawText, wrapText, personSprite, carSprite, copSprite, treeSprite, lightPool, dirIndex } from './pixel.js';
+import { drawCrimeScene, drawDoorTape, drawBusiness, neonSign, caseClosed, business } from './scenes.js';
 
 const TAU = Math.PI * 2;
 const S = 0.25; // screen pixels per world unit (before upscaling)
 const NPC_COLORS = [P.silver, P.blue, P.red, P.orange, P.teal, P.lavender, P.white, P.cobalt, P.lime, P.pink, P.tan];
 const HAIR = [P.wine, P.ink, P.brown, P.orange, P.black, P.cream];
-const STATUS_GLYPH = { cracked: '✓', rematch: '↻', daily: '★', open: '$' };
+const FIREWORK = [P.yellow, P.pink, P.blue, P.green, P.orange, P.white, P.red, P.lime];
 
 export class Game {
   constructor(canvas, minimap, world, hooks) {
@@ -26,6 +27,8 @@ export class Game {
     this.waypoint = null;
     this.near = null;
     this.shake = 0;
+    this.celebrations = {};
+    this.particles = [];
     this.makeTraffic();
     this.makePatterns();
     this.resize();
@@ -182,6 +185,7 @@ export class Game {
     }
     this.updatePolice(dt);
     this.updateTraffic(dt);
+    this.updateCelebrations(dt);
     // camera
     const lead = p.inCar && this.car ? 60 * Math.abs(this.car.speed) / this.car.max : 0;
     const tx = p.x + Math.cos(p.angle) * lead, ty = p.y + Math.sin(p.angle) * lead;
@@ -196,6 +200,39 @@ export class Game {
       if (d < bd) { bd = d; best = l; }
     }
     if (best !== this.near) { this.near = best; this.h.setPrompt(best); }
+  }
+
+  // ------------------------------------------------------------ case closed!
+  celebrate(problemId) {
+    if (!this.world.jobs[problemId]) return;
+    this.celebrations[problemId] = { t0: this.t, bursts: 0 };
+  }
+  celebElapsed(id) {
+    const c = this.celebrations[id];
+    if (!c) return null;
+    const e = this.t - c.t0;
+    if (e > 7) { delete this.celebrations[id]; return null; }
+    return e;
+  }
+  updateCelebrations(dt) {
+    for (const id in this.celebrations) {
+      const c = this.celebrations[id], e = this.t - c.t0, l = this.world.jobs[id];
+      const want = e < 1.8 ? 0 : Math.min(12, Math.floor((e - 1.8) / 0.3) + 1);
+      while (c.bursts < want && l) {
+        c.bursts++;
+        const R = Math.random;
+        const cx = l.b.x + l.b.w * (0.1 + R() * 0.8), cy = l.b.y - 20 + R() * l.b.h * 0.55, col = FIREWORK[Math.floor(R() * FIREWORK.length)], col2 = FIREWORK[Math.floor(R() * FIREWORK.length)];
+        const n = 36 + Math.floor(R() * 16);
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2 + R() * 0.1, sp = 170 + R() * 130;
+          this.particles.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1.0 + R() * 0.7, col: k % 3 ? col : col2 });
+        }
+        this.particles.push({ x: cx, y: cy, vx: 0, vy: 0, life: 0.18, col: P.white, flash: true });
+        this.h.sound(c.bursts % 2 ? 'pop' : 'pop2');
+      }
+    }
+    for (const p of this.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; p.vx *= 1 - dt * 1.5; p.life -= dt; }
+    this.particles = this.particles.filter(p => p.life > 0);
   }
 
   updatePolice(dt) {
@@ -244,7 +281,7 @@ export class Game {
       c.p += (blockedByPlayer ? 0 : c.speed * dt) / len;
       if (c.p >= 1) { this.pickNext(c, this.rand); continue; }
       const ang = Math.atan2(y1 - y0, x1 - x0);
-      const off = 24;
+      const off = 18;
       c.x = x0 + (x1 - x0) * c.p - Math.sin(ang) * off;
       c.y = y0 + (y1 - y0) * c.p + Math.cos(ang) * off;
       c.angle = ang;
@@ -368,6 +405,16 @@ export class Game {
       this.drawBuilding(l, l.b, false);
       if (l.b2) this.drawBuilding(l, l.b2, true);
     }
+    // crime scenes around uncracked vaults, open businesses around cracked ones
+    for (const l of visLots) {
+      if (l.kind !== 'job') continue;
+      const st = this.h.status(l.problem.id), e = this.celebElapsed(l.problem.id);
+      if (st.state === 'open') drawCrimeScene(this, l);
+      else {
+        if (e !== null && e < 3.2) drawCrimeScene(this, l, e);
+        drawBusiness(this, l, e, st.state === 'rematch');
+      }
+    }
     // people & vehicles
     for (const p of this.peds) {
       if (!vis(p.x - 20, p.y - 20, 40, 40)) continue;
@@ -388,8 +435,20 @@ export class Game {
     if (p.inCar && this.car) this.sprite(carSprite(this.car.color, dirIndex(this.car.angle)), this.car.x, this.car.y);
     else this.drawPerson(p.x, p.y, p.angle, this.h.outfitColor(), Math.floor(p.walk / 2) % 2, P.wine, true);
 
-    // signs & badges on top
+    // signs, fireworks, banners on top
     for (const l of visLots) if (l.b && l.kind !== 'filler') this.drawSign(l);
+    for (const q of this.particles) {
+      if (q.flash) { const r = 6; this.box(this.X(q.x) - r, this.Y(q.y) - 1, 2 * r + 1, 3, P.white); this.box(this.X(q.x) - 1, this.Y(q.y) - r, 3, 2 * r + 1, P.white); continue; }
+      const sz = q.life > 0.9 ? 3 : q.life > 0.45 ? 2 : 1;
+      const x = this.X(q.x), y = this.Y(q.y);
+      if (q.life > 0.6) this.box(x - Math.round(q.vx * 0.012), y - Math.round(q.vy * 0.012), 1, 1, dark(q.col));
+      this.box(x, y, sz, sz, q.life > 0.3 ? q.col : dark(q.col));
+    }
+    for (const l of visLots) {
+      if (l.kind !== 'job') continue;
+      const e = this.celebElapsed(l.problem.id);
+      if (e !== null) caseClosed(this, l, e, l._px.x + (l._px.w >> 1), l._px.y);
+    }
     if (this.police.length) {
       const on = this.blink(6);
       b.fillStyle = on ? P.red : P.blue; b.fillRect(0, 0, bw >> 1, 2); b.fillRect(0, bh - 2, bw >> 1, 2); b.fillRect(0, 0, 2, bh);
@@ -399,10 +458,10 @@ export class Game {
     this.ctx.drawImage(this.buf, 0, 0, bw * this.px, bh * this.px);
   }
 
-  drawPerson(wx, wy, a, color, frame, hair, player = false) {
+  drawPerson(wx, wy, a, color, frame, hair, player = false, opts = {}) {
     const c = Math.cos(a), s = Math.sin(a);
     const dir = Math.abs(c) > Math.abs(s) ? (c > 0 ? 'right' : 'left') : (s > 0 ? 'down' : 'up');
-    const img = personSprite(dir, frame, color, hair);
+    const img = personSprite(dir, frame, color, hair, opts.skin, opts.badge);
     const x = this.X(wx) - (img.width >> 1), y = this.Y(wy) - img.height + 3;
     this.box(x + 1, y + img.height - 1, img.width - 2, 2, P.black);
     if (player) { // outline so you can always spot yourself
@@ -445,14 +504,36 @@ export class Game {
     this.box(x, fy, w, f, l.wall);
     const R = rng(l.seed + (sub ? 7 : 0));
     const flick = Math.floor(this.t / 3);
+    // jobs: dark & closed while it's a crime scene, lights come on once cracked
+    let litP = 0.45, mode = 'normal', e = null;
+    if (l.kind === 'job') {
+      const st = this.h.status(l.problem.id);
+      e = this.celebElapsed(l.problem.id);
+      if (st.state === 'open') { mode = 'crime'; litP = 0.06; }
+      else { mode = 'biz'; litP = e === null ? 0.85 : Math.max(0.06, Math.min(0.85, (e - 1.5) / 2.5 * 0.85)); }
+    }
+    let wi = 0;
     for (let wy = fy + 2; wy + 3 <= fy + f - 2; wy += 5) {
       for (let wx = x + 2; wx + 3 <= x + w - 2; wx += 5) {
-        const r = R(), lit = r < 0.45 || (r < 0.5 && (flick + wx) % 3 === 0);
-        this.box(wx, wy, 3, 3, lit ? P.yellow : P.midnight);
+        const r = R(), lit = r < litP || (mode !== 'biz' && r < litP + 0.05 && (flick + wx) % 3 === 0);
+        const c2 = mode === 'biz' ? business(l)[wi++ % 5 ? 'b' : 'neon'] : null;
+        this.box(wx, wy, 3, 3, lit ? (mode === 'biz' && wi % 7 === 0 ? c2 : P.yellow) : P.midnight);
         if (lit) this.box(wx, wy + 2, 3, 1, P.orange);
       }
     }
-    if (l.kind !== 'filler' && !sub) {
+    if (l.kind === 'job' && !sub) {
+      const dx = this.X(l.door.x), dh = Math.min(9, f - 2), top = fy + f - dh;
+      this.box(dx - 5, top - 1, 10, dh + 1, P.black);
+      if (mode === 'crime') {
+        this.box(dx - 4, top, 8, dh, P.midnight);
+        drawDoorTape(this, l, dx, top, top + dh - 1);
+      } else {
+        const z = business(l);
+        this.box(dx - 4, top, 8, dh, P.cream);
+        this.box(dx - 4, top, 8, 1, z.neon);
+        if (Math.floor(this.t * 0.7 + l.bx) % 3 === 0) { this.box(dx - 1, top + 2, 2, 2, P.ink); this.box(dx - 1, top + 4, 2, dh - 4, P.ink); }
+      }
+    } else if (l.kind !== 'filler' && !sub) {
       const col = this.lotColor(l), dx = this.X(l.door.x), dh = Math.min(9, f - 2);
       this.box(dx - 5, fy + f - dh - 1, 10, dh + 1, P.black);
       this.box(dx - 4, fy + f - dh, 8, dh, dark(col));
@@ -474,22 +555,24 @@ export class Game {
       drawText(this.b, t2, cx, y + (rh >> 1) + 2, P.white, { align: 'center' });
       return;
     }
-    const pr = l.problem, st = this.h.status(pr.id);
-    this.frameBox(x + 2, y + 2, w - 4, rh - 5, col);
+    const pr = l.problem, st = this.h.status(pr.id), e = this.celebElapsed(pr.id);
+    const open = st.state === 'open' || (e !== null && e < 3.2);
+    const frameCol = open ? col : business(l).neon;
+    this.frameBox(x + 2, y + 2, w - 4, rh - 5, frameCol);
     let lines = wrapText(pr.title, w - 10);
     const maxLines = Math.max(1, Math.floor((rh - 19) / 9));
     if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].replace(/.{0,2}$/, '..'); }
     const top = y + Math.max(5, ((rh - 14 - lines.length * 9) >> 1) + 1);
     lines.forEach((ln, i) => drawText(this.b, ln, cx, top + i * 9, P.white, { align: 'center' }));
-    const tag = st.state === 'cracked' ? 'CRACKED' : st.state === 'rematch' ? 'REMATCH' : st.daily ? 'DAILY X2' : pr.difficulty.toUpperCase();
-    drawText(this.b, tag, cx, y + rh - 13, st.state === 'open' && !st.daily ? DIFF_COLOR[pr.difficulty] : col, { align: 'center' });
-    // floating badge
-    const bob = this.blink(2.5, l.bx * 0.4) ? 0 : 1;
-    const by = y - 14 + bob;
-    this.box(cx - 6, by, 13, 12, P.black);
-    this.frameBox(cx - 6, by, 13, 12, col);
-    const g = st.state === 'cracked' ? 'cracked' : st.state === 'rematch' ? 'rematch' : st.daily ? 'daily' : 'open';
-    drawText(this.b, STATUS_GLYPH[g], cx + 1, by + 3, col, { align: 'center', shadow: null });
+    if (st.state === 'open') {
+      drawText(this.b, st.daily ? 'BOUNTY X2' : pr.difficulty.toUpperCase(), cx, y + rh - 13, st.daily ? P.yellow : DIFF_COLOR[pr.difficulty], { align: 'center' });
+    } else neonSign(this, l, cx, y + rh - 13, e, st.state === 'rematch');
+    if (st.daily && st.state === 'open') {   // wanted poster for today's double-pay bounty
+      const bob = this.blink(2, l.bx * 0.4) ? 0 : 1, py = y - 16 + bob;
+      this.box(cx - 13, py, 27, 13, P.black);
+      this.frameBox(cx - 13, py, 27, 13, P.yellow);
+      drawText(this.b, '$X2', cx + 1, py + 3, P.yellow, { align: 'center', shadow: null });
+    }
   }
 
   // ------------------------------------------------------------ minimap

@@ -151,10 +151,11 @@ export const TREE = ['...KKKK...', '..KGGGGK..', '.KGLLGGGK.', 'KGLGGGGGGK', 'KG
 const cache = new Map();
 function cached(key, make) { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); }
 
-export function personSprite(dir, frame, outfit, hair = P.wine) {
-  return cached(`p|${dir}|${frame}|${outfit}|${hair}`, () => {
+export function personSprite(dir, frame, outfit, hair = P.wine, skin = P.peach, badge = false) {
+  return cached(`p|${dir}|${frame}|${outfit}|${hair}|${skin}|${badge}`, () => {
     const d = dir === 'left' ? 'right' : dir;
-    const s = makeSprite(PERSON[d][frame], { H: hair, S: P.peach, C: outfit, L: P.navy });
+    const s = makeSprite(PERSON[d][frame], { H: hair, S: skin, C: outfit, L: P.navy });
+    if (badge && d !== 'up') { const x = s.getContext('2d'); x.fillStyle = P.yellow; x.fillRect(d === 'right' ? 3 : 2, 4, 1, 1); }
     return dir === 'left' ? flipX(s) : s;
   });
 }
@@ -165,7 +166,7 @@ export function carSprite(color, dirIndex) {
 }
 export function copSprite(dirIndex, frame) {
   return cached(`cop|${dirIndex}|${frame}`, () => rotated(
-    makeSprite(COP[0], { K: P.black, W: P.white, G: P.navy, Y: P.yellow, R: P.red, A: frame ? P.blue : P.red, U: frame ? P.red : P.blue }),
+    makeSprite(COP[0], { K: P.black, W: P.white, G: P.navy, Y: P.yellow, R: P.red, A: frame === 2 ? P.crimson : frame ? P.blue : P.red, U: frame === 2 ? P.cobalt : frame ? P.red : P.blue }),
     dirIndex * Math.PI * 2 / DIRS));
 }
 export function treeSprite() { return cached('tree', () => makeSprite(TREE, { K: P.teal, G: P.forest, L: P.green, T: P.rust })); }

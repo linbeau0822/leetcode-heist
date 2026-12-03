@@ -195,6 +195,7 @@ const App = {
     this.updateHUD();
     this.mission.renderStash();
     if (res.status === 'accepted') {
+      if (rw.kind === 'first') this.pendingCase = problem.id;
       if (rw.cash > 0 || rw.xp > 0) this.showSplash(rw, problem);
       else this.toast(rw.notes?.[0] || 'Solution saved', 'good');
       if (this.game.waypoint === problem.id) this.game.waypoint = null;
@@ -225,6 +226,11 @@ const App = {
   closeSplash() {
     this.closeOverlay('splash');
     this.closeOverlay('mission');
+    if (this.pendingCase) {
+      const id = this.pendingCase;
+      this.pendingCase = null;
+      setTimeout(() => { this.game.celebrate(id); sfx.play('closed'); }, 250);
+    }
   },
 
   // ------------------------------------------------------------ map

@@ -47,7 +47,7 @@ Open **http://localhost:8080** and create a player. The first build takes a few 
 | Esc | Close the current screen |
 
 **Rules**
-- **Districts are topics; buildings are problems.** Each building's badge shows its state: $ is unsolved (colored by difficulty), ✓ is cracked, ↻ means a rematch is due, and ★ is today's daily contract.
+- **Districts are topics; buildings are problems.** Unsolved buildings are taped-off crime scenes, with more police for harder problems. Solve one and the case closes: the cops leave and it opens as a business. When a rematch is due, a detective comes back. Today's double-pay bounty has a $X2 poster.
 - **Pay:** Easy $500 / 100 XP, Medium $1,200 / 250 XP, Hard $3,000 / 600 XP.
   - +25% if you didn't fail a submission first.
   - ×2 for the daily contract.
