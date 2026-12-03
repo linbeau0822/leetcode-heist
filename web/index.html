@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heist City</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'><rect width='8' height='8' fill='%23000'/><path fill='%23ffec27' d='M3 0h2v1h1v1H3v1h3v4H5v1H3V7H2V6h3V5H2V1h1z'/></svg>">
+<link rel="preload" href="/fonts/heist-pixel.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="/fonts/heist-pixel-bold.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="scanlines"></div>
+
+<!-- ======================== HUD ======================== -->
+<div id="hud" class="hidden">
+  <div class="hud-left frame">
+    <div class="hud-name"><span id="hud-player"></span><span id="hud-title" class="hud-rank"></span></div>
+    <div class="hud-level">
+      <span class="lvl-badge">LV <b id="hud-level">1</b></span>
+      <div class="xpbar"><div id="hud-xp" class="xpfill"></div></div>
+      <span id="hud-xptext" class="xptext"></span>
+    </div>
+    <div class="hud-stats">
+      <span class="cash">$<b id="hud-cash">0</b></span>
+      <span id="hud-streak" class="streak" title="Daily streak: solve at least one problem a day"></span>
+      <span id="hud-heat" class="heat" title="Heat: failed submissions draw the cops. Cools down over time; a clean solve lowers it."></span>
+    </div>
+    <div id="hud-daily" class="daily"></div>
+  </div>
+  <div class="hud-right">
+    <div class="frame mm-frame"><canvas id="minimap" width="110" height="85"></canvas></div>
+    <div class="hud-progress"><span id="hud-progress"></span></div>
+  </div>
+  <div id="prompt" class="prompt frame hidden"></div>
+  <div id="gps" class="gps hidden"><div class="gps-arrow">&rarr;</div><div class="gps-text"></div></div>
+  <div class="hud-keys">
+    <span><kbd>WASD</kbd>move</span><span><kbd>SHIFT</kbd>sprint</span><span><kbd>E</kbd>enter</span>
+    <span><kbd>F</kbd>car</span><span><kbd>M</kbd>map</span><span><kbd>J</kbd>safehouse</span><span><kbd>B</kbd>garage</span>
+    <span id="mute-btn" class="mute" title="Toggle sound"></span>
+  </div>
+</div>
+
+<!-- ======================== LOGIN ======================== -->
+<div id="login" class="overlay">
+  <div class="login-card">
+    <h1 class="logo">HEIST<span>CITY</span></h1>
+    <p class="tagline">Every vault is a coding problem. Crack it to get paid.</p>
+    <div class="login-box frame">
+      <h3>Who's playing?</h3>
+      <div id="player-list" class="player-list"></div>
+      <form id="new-player" class="new-player">
+        <input id="new-name" type="text" maxlength="24" placeholder="New crew member" autocomplete="off">
+        <button type="submit" class="btn primary">Join</button>
+      </form>
+      <div id="login-err" class="err"></div>
+    </div>
+    <p class="muted blink">- PRESS START -</p>
+  </div>
+</div>
+
+<!-- ======================== MISSION ======================== -->
+<div id="mission" class="overlay hidden">
+  <div class="mission frame">
+    <header class="m-head">
+      <div class="m-title">
+        <div class="m-kicker" id="m-kicker">THE JOB</div>
+        <h2 id="m-name"></h2>
+        <div class="m-tags"><span id="m-diff" class="diff"></span><span id="m-topic" class="tag"></span><span id="m-status" class="tag"></span><span id="m-reward" class="tag gold"></span></div>
+      </div>
+      <button class="btn ghost" id="m-close" title="Leave (Esc)">X Leave</button>
+    </header>
+    <div class="m-body">
+      <section class="m-left">
+        <nav class="tabs" id="m-tabs">
+          <button data-tab="brief" class="active">Briefing</button>
+          <button data-tab="hints">Tips</button>
+          <button data-tab="stash">Stash</button>
+          <button data-tab="coach" class="coach-tab" title="AI feedback on your solution"><span id="coach-tab-ico"></span>AI Coach</button>
+        </nav>
+        <div class="tab-pane active" data-pane="brief"><div id="m-brief" class="brief"></div></div>
+        <div class="tab-pane" data-pane="hints"><div id="m-hints"></div></div>
+        <div class="tab-pane" data-pane="stash"><div id="m-stash"></div></div>
+        <div class="tab-pane coach-pane" data-pane="coach">
+          <div class="coach-head">
+            <span id="coach-avatar"></span>
+            <div><b>THE FIXER</b><div class="muted" id="coach-model"></div></div>
+            <span class="spacer"></span>
+            <button class="btn small primary" id="coach-review" type="button">Review my code</button>
+            <button class="btn small ghost" id="coach-clear" type="button" title="Clear this chat">Clear</button>
+          </div>
+          <div id="coach-log" class="coach-log"></div>
+          <form id="coach-form" class="coach-form">
+            <textarea id="coach-input" rows="2" placeholder="Ask the Fixer about your code... (Enter to send)"></textarea>
+            <button class="btn" type="submit">Send</button>
+          </form>
+        </div>
+      </section>
+      <section class="m-right">
+        <div class="toolbar">
+          <select id="m-lang"></select>
+          <button class="btn small ghost" id="m-reset" title="Reset to starter code">Reset</button>
+          <span class="spacer"></span>
+          <span id="m-save" class="savestate"></span>
+          <button class="btn small" id="m-run" title="Run example tests (Ctrl+')">&#9654; Test run</button>
+          <button class="btn small primary" id="m-submit" title="Run every test (Ctrl+Enter)"><span id="m-submit-ico"></span>Crack the vault</button>
+        </div>
+        <div id="m-editor" class="editor-host"></div>
+        <div class="results">
+          <nav class="tabs" id="r-tabs">
+            <button data-tab="locks" class="active">Locks</button>
+            <button data-tab="custom">Custom input</button>
+            <button data-tab="console">Console</button>
+          </nav>
+          <div class="tab-pane active" data-pane="locks">
+            <div id="r-summary" class="r-summary">Run your code to start picking the locks.</div>
+            <div id="r-locks" class="locks"></div>
+            <div id="r-detail" class="r-detail"></div>
+          </div>
+          <div class="tab-pane" data-pane="custom">
+            <div id="r-custom" class="custom"></div>
+          </div>
+          <div class="tab-pane" data-pane="console"><pre id="r-console" class="console"></pre></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ======================== MAP ======================== -->
+<div id="map" class="overlay hidden">
+  <div class="panel wide frame">
+    <header class="p-head"><h2>City Map</h2><span class="muted">Click a job to set your GPS. Cab rides cost $50.</span><button class="btn ghost" data-close>X</button></header>
+    <div class="map-body">
+      <canvas id="bigmap"></canvas>
+      <div id="map-list" class="map-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================== SAFEHOUSE ======================== -->
+<div id="safehouse" class="overlay hidden">
+  <div class="panel wide frame">
+    <header class="p-head"><h2>Safehouse</h2><span class="muted">Your stats and every vault you've cracked.</span><button class="btn ghost" data-close>X</button></header>
+    <div class="safe-body">
+      <div id="safe-stats" class="safe-stats"></div>
+      <div class="safe-main">
+        <div id="safe-list" class="safe-list"></div>
+        <div class="safe-view">
+          <div id="safe-title" class="muted">Pick a heist on the left to see your solution.</div>
+          <div id="safe-editor" class="editor-host short"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================== SHOP ======================== -->
+<div id="shop" class="overlay hidden">
+  <div class="panel frame">
+    <header class="p-head"><h2>Garage</h2><span class="muted">Cash: $<b id="shop-cash"></b></span><button class="btn ghost" data-close>X</button></header>
+    <div id="shop-list" class="shop-list"></div>
+  </div>
+</div>
+
+<!-- ======================== SPLASH ======================== -->
+<div id="splash" class="overlay hidden">
+  <div class="splash frame">
+    <div class="stamp">HEIST COMPLETE!</div>
+    <div id="splash-title" class="splash-title"></div>
+    <div class="loot"><span class="loot-cash"><span id="splash-ico"></span>+$<b id="splash-cash">0</b></span><span class="loot-xp">+<b id="splash-xp">0</b> XP</span></div>
+    <ul id="splash-notes" class="notes"></ul>
+    <div id="splash-level" class="levelup hidden"></div>
+    <button class="btn primary" id="splash-ok">Back to the streets</button>
+  </div>
+</div>
+
+<div id="toast" class="toast frame hidden"></div>
+<div id="busted" class="busted hidden">WANTED!</div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

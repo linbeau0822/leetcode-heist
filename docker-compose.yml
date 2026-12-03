@@ -1,0 +1,30 @@
+services:
+  heist-city:
+    build: .
+    image: heist-city
+    container_name: heist-city
+    ports:
+      - "${HEIST_PORT:-8080}:8080"
+    volumes:
+      # your players, progress and saved solutions
+      - heist-data:/data
+      # problems are read live: drop a new JSON in ./problems and it shows up in the city
+      - ./problems:/app/problems:ro
+    environment:
+      HEIST_RUN_TIMEOUT: "10"      # seconds for all tests of one submission
+      HEIST_PARALLEL_RUNS: "2"     # how many submissions may compile/run at once
+      # AI coach: values come from a .env file next to this one (see .env.example)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      HEIST_AI_PROVIDER: ${HEIST_AI_PROVIDER:-}
+      HEIST_AI_MODEL: ${HEIST_AI_MODEL:-}
+      HEIST_AI_BASE_URL: ${HEIST_AI_BASE_URL:-}
+      HEIST_AI_API_KEY: ${HEIST_AI_API_KEY:-}
+    extra_hosts:
+      # lets the container reach a model server running on your machine (Ollama, LM Studio)
+      - "host.docker.internal:host-gateway"
+    mem_limit: 3g
+    pids_limit: 512
+    restart: unless-stopped
+
+volumes:
+  heist-data:

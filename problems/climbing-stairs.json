@@ -1,0 +1,88 @@
+{
+ "id": "climbing-stairs",
+ "title": "Climbing Stairs",
+ "difficulty": "Easy",
+ "topic": "Dynamic Programming",
+ "description": "A staircase has `n` steps. Each move climbs either 1 or 2 steps.\n\nHow many different sequences of moves get you exactly to the top?",
+ "constraints": [
+  "1 <= n <= 45"
+ ],
+ "hints": [
+  "To land on step n your last move came from step n-1 or n-2.",
+  "That recurrence should look familiar."
+ ],
+ "function": {
+  "name": "climbStairs",
+  "params": [
+   {
+    "name": "n",
+    "type": "int"
+   }
+  ],
+  "returns": "int"
+ },
+ "examples": 2,
+ "order": 8,
+ "tests": [
+  {
+   "args": [
+    2
+   ],
+   "expected": 2
+  },
+  {
+   "args": [
+    3
+   ],
+   "expected": 3
+  },
+  {
+   "args": [
+    1
+   ],
+   "expected": 1
+  },
+  {
+   "args": [
+    4
+   ],
+   "expected": 5
+  },
+  {
+   "args": [
+    5
+   ],
+   "expected": 8
+  },
+  {
+   "args": [
+    10
+   ],
+   "expected": 89
+  },
+  {
+   "args": [
+    20
+   ],
+   "expected": 10946
+  },
+  {
+   "args": [
+    35
+   ],
+   "expected": 14930352
+  },
+  {
+   "args": [
+    44
+   ],
+   "expected": 1134903170
+  },
+  {
+   "args": [
+    45
+   ],
+   "expected": 1836311903
+  }
+ ]
+}

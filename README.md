@@ -1,0 +1,64 @@
+# Heist City
+
+An 8-bit open-world game for practicing coding-interview problems. Every building in the city is a LeetCode-style problem. Walk in, solve it in the built-in editor, and get paid.
+
+## Purpose
+
+Grinding problems gets boring, so this turns practice into a game. Cash, levels, daily streaks and unlockable cars give you a reason to come back every day. Rematch bonuses bring you back to old problems so you retain them. Every accepted solution is saved, so you can review your work later. Everything runs locally, and no external sites are needed.
+
+## Getting started
+
+Requires [Docker](https://docs.docker.com/get-docker/) with Compose.
+
+```bash
+git clone https://github.com/linbeau0822/leetcode-heist.git && cd leetcode-heist
+cp .env.example .env          # optional: add ANTHROPIC_API_KEY to enable the AI coach
+docker compose up -d --build
+```
+
+Open **http://localhost:8080** and create a player. The first build takes a few minutes because it installs seven compilers.
+
+| Task | Command |
+| --- | --- |
+| Stop (progress is kept) | `docker compose down` |
+| Use another port | `HEIST_PORT=9000 docker compose up -d` |
+| Check all languages work | `docker compose run --rm heist-city python3 tests/selftest.py` |
+| Back up progress | `docker compose cp heist-city:/data/heist.db ./heist-backup.db` |
+
+**Playing with friends:** they can clone the repo and run the same commands, or open `http://<your-ip>:8080` and create their own player on your server.
+
+**AI coach:** set `ANTHROPIC_API_KEY` in `.env` (Claude, default `claude-sonnet-5-5`), or point `HEIST_AI_BASE_URL` / `HEIST_AI_MODEL` at a local model such as Ollama. See `.env.example`.
+
+## How to play
+
+1. Walk or drive to a glowing door and press **E** to open the problem.
+2. Read the briefing, pick a language, and write your solution.
+3. **Test run** (`Ctrl+'`) checks the examples. **Crack the vault** (`Ctrl+Enter`) runs every hidden test.
+4. Pass them all to get paid. Your solution is saved to your Safehouse.
+
+| Key | Action |
+| --- | --- |
+| WASD / arrows | Move or drive; Shift to sprint, Space to handbrake |
+| E | Enter the building in front of you |
+| F | Call your car / get in / get out |
+| M | Map: set a GPS route or take a cab ($50) |
+| J | Safehouse: stats and saved solutions |
+| B | Garage: buy cars, outfits, light trails |
+| Esc | Close the current screen |
+
+**Rules**
+- **Districts are topics; buildings are problems.** Each building's badge shows its state: $ is unsolved (colored by difficulty), ✓ is cracked, ↻ means a rematch is due, and ★ is today's daily contract.
+- **Pay:** Easy $500 / 100 XP, Medium $1,200 / 250 XP, Hard $3,000 / 600 XP.
+  - +25% if you didn't fail a submission first.
+  - ×2 for the daily contract.
+  - 50% for re-solving 3+ days later.
+  - 25% for solving in a new language.
+- **Heat:** each failed submission adds a wanted star. At 2+ stars, cops tail you. Heat cools over time, and a solve drops it by two.
+- **Streak:** solve at least one problem per day.
+- **AI Coach tab:** reviews your code and latest test results automatically (bugs, complexity, next step) and answers follow-up questions. It gives hints, and only writes a full solution if you ask.
+
+**Languages:** Python, JavaScript, Java, Kotlin, C++, Go and Rust, using LeetCode-style starter code (`class Solution`, `ListNode`, `TreeNode`).
+
+## Adding problems
+
+Drop JSON files into `problems/`, or add them to `tools/build_problems.py`. See [docs/ADDING_PROBLEMS.md](docs/ADDING_PROBLEMS.md).
