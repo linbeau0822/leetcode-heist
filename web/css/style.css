@@ -207,6 +207,17 @@ input[type=text], .new-player input, .custom textarea { flex: 1; background: var
 .stat { background: var(--black); border: 4px solid var(--slate); padding: 4px 12px; min-width: 120px; }
 .stat b { display: flex; align-items: center; gap: 6px; font-size: 32px; line-height: 40px; color: var(--yellow); }
 .stat span { color: var(--silver); text-transform: uppercase; }
+#lc-step { margin-top: 16px; }
+#lc-step h3 { margin-bottom: 8px; }
+.lc-form { display: flex; flex-direction: column; gap: 8px; }
+.lc-form input { background: var(--black); color: var(--white); border: 4px solid var(--slate); padding: 4px 8px; font: inherit; }
+.lc-form input:focus { outline: none; border-color: var(--yellow); }
+.lc-form .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.lc-form details { color: var(--silver); }
+.lc-form details summary { cursor: pointer; color: var(--blue); }
+.lc-form .err { color: var(--red); }
+.lc-form .err:empty { display: none; }
+.safe-lc .lc-form { flex-basis: 100%; }
 .safe-lc { padding: 8px 16px; border-bottom: 4px solid var(--white); background: var(--midnight); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .safe-lc .lc-title { color: var(--orange); }
 .safe-lc input { background: var(--black); color: var(--white); border: 4px solid var(--slate); padding: 2px 8px; font: inherit; width: 220px; }
@@ -219,7 +230,7 @@ input[type=text], .new-player input, .custom textarea { flex: 1; background: var
 .safe-lc label.tog { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .lc-badge { margin-left: 6px; padding: 0 4px; border: 2px solid currentColor; }
 .lc-accepted { color: var(--green); } .lc-rejected, .lc-error { color: var(--red); }
-.lc-queued, .lc-submitting { color: var(--yellow); } .lc-skipped { color: var(--silver); }
+.lc-queued, .lc-submitting, .lc-waiting { color: var(--yellow); } .lc-skipped { color: var(--silver); }
 .lc-line { padding: 4px 12px; background: var(--black); border-bottom: 4px solid var(--navy); white-space: pre-wrap; }
 .safe-main { flex: 1; display: grid; grid-template-columns: 360px 1fr; min-height: 0; }
 .safe-list { overflow: auto; border-right: 4px solid var(--white); padding: 8px; background: var(--midnight); }

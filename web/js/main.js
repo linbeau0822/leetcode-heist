@@ -23,18 +23,79 @@ const App = {
   async showLogin() {
     const auto = +sessionStorage.getItem('hc-autologin');   // after a hot reload, jump straight back in
     sessionStorage.removeItem('hc-autologin');
-    if (auto) { try { await this.enter(auto); return; } catch (_) { /* fall back to the menu */ } }
+    if (auto) { try { await this.enter(auto); this.checkLeetCode(true); return; } catch (_) { /* fall back to the menu */ } }
     const players = await api.get('/api/players');
     const last = +localStorage.getItem('hc-player');
     $('#player-list').innerHTML = players.map(p => `<button class="player-btn" data-id="${p.id}"><span>${esc(p.name)}${p.id === last ? ' <small>(last played)</small>' : ''}</span><small>LV ${p.level} · $${money(p.cash)}</small></button>`).join('')
       || '<p class="muted">No crew yet. Add yourself below.</p>';
-    $('#player-list').querySelectorAll('.player-btn').forEach(b => b.onclick = () => this.enter(+b.dataset.id));
+    $('#player-list').querySelectorAll('.player-btn').forEach(b => b.onclick = () => this.loginStep(+b.dataset.id));
     $('#new-player').onsubmit = async (e) => {
       e.preventDefault();
-      try { const r = await api.post('/api/players', { name: $('#new-name').value }); this.enter(r.id); }
+      try { const r = await api.post('/api/players', { name: $('#new-name').value }); this.loginStep(r.id, true); }
       catch (err) { $('#login-err').textContent = err.message; }
     };
     setTimeout(() => $('#new-name').focus(), 100);
+  },
+
+  // After picking a player: reconnect LeetCode with the saved session, or ask for it.
+  async loginStep(pid, isNew) {
+    let lc;
+    try { lc = await api.post(`/api/player/${pid}/leetcode`, { op: 'check' }); } catch (_) { lc = { check: 'unreachable', linked: false }; }
+    if (lc.check === 'ok' || (lc.check === 'unreachable' && lc.linked)) {
+      await this.enter(pid);
+      this.lc = lc;
+      if (lc.check === 'ok') this.toast(`LeetCode connected as ${lc.username}. Every vault you crack is synced.`, 'good', 3500);
+      else this.toast("Couldn't reach LeetCode right now. Your solves are saved and sync when it's back.", '', 5000);
+      return;
+    }
+    const box = $('#lc-step');
+    $('.login-box:not(#lc-step)').classList.add('hidden');
+    box.classList.remove('hidden');
+    const waiting = Object.values(lc.sync || {}).filter(x => x.status === 'waiting').length;
+    box.innerHTML = `<h3>${lc.check === 'expired' ? 'Log back in to LeetCode' : 'Connect LeetCode'}</h3>
+      <p class="muted">${lc.check === 'expired'
+        ? `Your LeetCode session for <b>${esc(lc.username || '')}</b> expired.`
+        : isNew ? 'Link your LeetCode account and every vault you crack is submitted to leetcode.com too.'
+          : 'This crew member isn\'t linked to LeetCode yet.'}
+      ${waiting ? `<b>${waiting}</b> solve${waiting === 1 ? ' is' : 's are'} waiting to sync.` : ''}</p><div id="lc-step-form"></div>`;
+    this.lcForm($('#lc-step-form'), pid, async (r) => {
+      box.classList.add('hidden'); $('.login-box:not(#lc-step)').classList.remove('hidden');
+      await this.enter(pid);
+      this.lc = r;
+      this.toast(`LeetCode connected as ${r.username}. Syncing your cracked vaults.`, 'good', 4000);
+    }, async () => {
+      box.classList.add('hidden'); $('.login-box:not(#lc-step)').classList.remove('hidden');
+      await this.enter(pid);
+      this.toast('Playing without LeetCode for now. Your solves are kept and sync once you connect (Safehouse, J).', '', 5000);
+    });
+  },
+  // Connect form shared by the login screen and the Safehouse. onSkip is optional.
+  lcForm(host, pid, onDone, onSkip) {
+    host.innerHTML = `<div class="lc-form">
+      <input class="lc-session" placeholder="LEETCODE_SESSION cookie" autocomplete="off" spellcheck="false">
+      <input class="lc-csrf" placeholder="csrftoken cookie" autocomplete="off" spellcheck="false">
+      <div class="row"><button class="btn primary lc-go">Connect</button>${onSkip ? '<button class="btn ghost lc-skip">Skip for now</button>' : ''}</div>
+      <details><summary>Where do I find these?</summary>Log in on leetcode.com in your browser, open DevTools (F12) →
+      <b>Application</b> (Chrome/Edge) or <b>Storage</b> (Firefox) → <b>Cookies</b> → https://leetcode.com, and copy the values of
+      <b>LEETCODE_SESSION</b> and <b>csrftoken</b>. They're kept in the game's database on this computer and only sent to leetcode.com.</details>
+      <div class="err"></div></div>`;
+    const err = host.querySelector('.err');
+    host.querySelector('.lc-go').onclick = async () => {
+      err.textContent = 'Checking with LeetCode...';
+      try {
+        const r = await api.post(`/api/player/${pid}/leetcode`, { op: 'link', session: host.querySelector('.lc-session').value, csrf: host.querySelector('.lc-csrf').value });
+        err.textContent = '';
+        onDone(r);
+      } catch (e) { err.textContent = e.message; }
+    };
+    if (onSkip) host.querySelector('.lc-skip').onclick = onSkip;
+  },
+  // Silent reconnect (hot reload): only speaks up if the session expired.
+  async checkLeetCode() {
+    try {
+      this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'check' });
+      if (this.lc.check === 'expired') this.toast('Your LeetCode session expired. Log back in from the Safehouse (J); your solves wait until then.', 'bad', 6000);
+    } catch (_) { /* offline: try again next login */ }
   },
 
   async enter(pid) {
@@ -222,6 +283,9 @@ const App = {
   async afterSubmit(res, problem) {
     const rw = res.reward, oldHeat = this.state.player.heat;
     if (res.leetcode === 'queued') this.watchLeetCode(problem);
+    else if (res.leetcode === 'waiting') setTimeout(() => this.toast(this.lc?.linked
+      ? 'Saved for LeetCode: it syncs as soon as you log back in to LeetCode (Safehouse, J).'
+      : 'Saved for LeetCode: connect your account in the Safehouse (J) and it syncs.', '', 4500), 2500);
     await this.refresh();
     this.updateHUD();
     this.mission.renderStash();
@@ -322,6 +386,7 @@ const App = {
       await new Promise(r => setTimeout(r, 3000));
       const st = (await this.loadLeetCode()).sync[problem.id];
       if (!st || st.status === 'queued' || st.status === 'submitting') continue;
+      if (st.status === 'waiting') { this.toast('LeetCode session expired. This solve is saved and syncs when you log back in (Safehouse, J).', 'bad', 6000); return; }
       if (st.status === 'accepted') this.toast(`LeetCode: ${problem.title} accepted (${st.message.replace(/^Accepted · /, '')})`, 'good', 4500);
       else if (st.status === 'skipped') this.toast(`LeetCode: skipped ${problem.title}. ${st.message}`, '', 4500);
       else this.toast(`LeetCode didn't take ${problem.title}: ${st.message.split('\n')[0]}`, 'bad', 6000);
@@ -332,48 +397,30 @@ const App = {
   lcBadge(id) {
     const st = this.lc?.sync?.[id];
     if (!st) return '';
-    const label = { accepted: 'LC ✓', rejected: 'LC ✗', error: 'LC !', queued: 'LC …', submitting: 'LC …', skipped: 'LC –' }[st.status] || 'LC';
+    const label = { accepted: 'LC ✓', rejected: 'LC ✗', error: 'LC !', queued: 'LC …', submitting: 'LC …', skipped: 'LC –', waiting: 'LC ⏸' }[st.status] || 'LC';
     return `<span class="lc-badge lc-${st.status}" title="${esc(st.message || st.status)}">${label}</span>`;
   },
   async renderLeetCode() {
     const box = $('#safe-lc'), lc = await this.loadLeetCode();
-    const backlog = Object.keys(this.state.solved).filter(id => !['accepted', 'queued', 'submitting', 'skipped'].includes(lc.sync[id]?.status)).length;
-    if (!lc.linked) {
-      box.innerHTML = `<span class="lc-title">LeetCode</span><span class="muted">Link your account and every vault you crack is submitted to leetcode.com too.</span>
-        <input id="lc-session" placeholder="LEETCODE_SESSION cookie" autocomplete="off" spellcheck="false">
-        <input id="lc-csrf" placeholder="csrftoken cookie" autocomplete="off" spellcheck="false">
-        <button class="btn small" id="lc-link">Link</button>
-        <details><summary>Where do I find these?</summary>Log in on leetcode.com in your browser, open DevTools (F12) →
-        <b>Application</b> (Chrome/Edge) or <b>Storage</b> (Firefox) → <b>Cookies</b> → https://leetcode.com, and copy the values of
-        <b>LEETCODE_SESSION</b> and <b>csrftoken</b>. They stay on this computer (in the game's database) and only go to leetcode.com.
-        The session lasts a few weeks; when it expires the game asks you to paste it again.</details><div class="err" id="lc-err"></div>`;
-      $('#lc-link').onclick = async () => {
-        $('#lc-err').textContent = 'Checking with LeetCode...';
-        try {
-          this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'link', session: $('#lc-session').value, csrf: $('#lc-csrf').value });
-          this.toast(`Linked to LeetCode as ${this.lc.username}`, 'good');
-          this.openSafehouse();
-        } catch (e) { $('#lc-err').textContent = e.message; }
-      };
-      return;
-    }
     const n = (k) => Object.values(lc.sync).filter(x => x.status === k).length;
     const pending = n('queued') + n('submitting');
+    const reconnect = () => this.lcForm($('#lc-reform'), this.pid, (r) => {
+      this.lc = r; this.toast(`LeetCode connected as ${r.username}. Syncing now.`, 'good'); this.openSafehouse(); this.pollLeetCodeQueue();
+    });
+    if (!lc.linked || lc.expired) {
+      box.innerHTML = `<span class="lc-title">LeetCode</span><span class="muted">${lc.expired
+        ? `Session for <b>${esc(lc.username || '')}</b> expired. Paste fresh cookies to keep syncing.`
+        : 'Not connected. Connect and every vault you crack is submitted to leetcode.com too.'}</span>
+        ${n('waiting') ? `<span class="lc-waiting">${n('waiting')} waiting to sync</span>` : ''}<div id="lc-reform"></div>`;
+      reconnect();
+      return;
+    }
     box.innerHTML = `<span class="lc-title">LeetCode</span>
-      <span>Linked as <b>${esc(lc.username || '?')}</b>${lc.premium ? ' (Premium)' : ''}</span>
-      ${lc.expired ? '<span class="lc-error">Session expired: unlink and paste fresh cookies.</span>' : ''}
-      <span class="lc-accepted">${n('accepted')} synced</span>${pending ? `<span class="lc-queued">${pending} in line</span>` : ''}
-      ${n('rejected') + n('error') ? `<span class="lc-error">${n('rejected') + n('error')} failed</span>` : ''}
-      <button class="btn small" id="lc-sync" ${backlog && !lc.expired ? '' : 'disabled'}>Sync ${backlog} cracked vault${backlog === 1 ? '' : 's'}</button>
-      <label class="tog"><input type="checkbox" id="lc-auto" ${lc.auto ? 'checked' : ''}> auto-sync new cracks</label>
-      <button class="btn small ghost" id="lc-unlink">Unlink</button>`;
-    $('#lc-sync').onclick = async () => {
-      this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'sync' });
-      this.toast(`Sending ${backlog} solution${backlog === 1 ? '' : 's'} to LeetCode, one every few seconds.`, 'good');
-      this.openSafehouse();
-      this.pollLeetCodeQueue();
-    };
-    $('#lc-auto').onchange = async (e) => { this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'auto', on: e.target.checked }); };
+      <span>Connected as <b>${esc(lc.username || '?')}</b>${lc.premium ? ' (Premium)' : ''}: every crack is synced</span>
+      <span class="lc-accepted">${n('accepted')} on LeetCode</span>${pending ? `<span class="lc-queued">${pending} in line</span>` : ''}
+      ${n('error') ? `<span class="lc-error">${n('error')} couldn't sync</span>` : ''}
+      ${n('rejected') ? `<span class="lc-rejected">${n('rejected')} rejected by LeetCode</span>` : ''}
+      <button class="btn small ghost" id="lc-unlink">Disconnect</button>`;
     $('#lc-unlink').onclick = async () => { this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'unlink' }); this.openSafehouse(); };
     if (pending) this.pollLeetCodeQueue();
   },
@@ -429,12 +476,12 @@ const App = {
     const st = this.lc?.sync?.[id];
     if (this.lc?.linked || st) {
       const txt = !st ? 'Not on LeetCode yet.' : { accepted: 'On LeetCode: ', rejected: 'LeetCode rejected it: ', error: 'Sync failed: ',
-        queued: 'Waiting to go to LeetCode', submitting: 'LeetCode is judging it...', skipped: 'Skipped: ' }[st.status] + (['queued', 'submitting'].includes(st.status) ? '' : st.message);
-      const again = this.lc?.linked && !this.lc.expired && (!st || ['rejected', 'error'].includes(st.status));
+        queued: 'Waiting to go to LeetCode', submitting: 'LeetCode is judging it...', skipped: 'Skipped: ', waiting: '' }[st.status] + (['queued', 'submitting'].includes(st.status) ? '' : st.message);
+      const again = this.lc?.linked && !this.lc.expired && st && ['rejected', 'error'].includes(st.status);
       $('#safe-title').insertAdjacentHTML('beforeend', `<div class="lc-line ${st ? 'lc-' + st.status : 'muted'}" style="flex-basis:100%">${esc(txt)}` +
-        (st ? ` <span class="muted">(${esc(this.langName(st.lang))})</span>` : '') + (again ? ' <button class="btn small" id="lc-one">Send to LeetCode</button>' : '') + '</div>');
+        (st ? ` <span class="muted">(${esc(this.langName(st.lang))})</span>` : '') + (again ? ' <button class="btn small" id="lc-one">Send again</button>' : '') + '</div>');
       if (again) $('#lc-one').onclick = async () => {
-        this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'sync', problem: id });
+        this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'retry', problem: id });
         this.showLoot(id, lang); this.pollLeetCodeQueue();
       };
     }

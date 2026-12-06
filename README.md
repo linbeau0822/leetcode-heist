@@ -28,7 +28,10 @@ Open **http://localhost:8080** and create a player. The first build takes a few 
 
 **Playing with friends:** they can clone the repo and run the same commands, or open `http://<your-ip>:8080` and create their own player on your server.
 
-**LeetCode sync (optional):** in the Safehouse (**J**), paste the `LEETCODE_SESSION` and `csrftoken` cookies from a logged-in leetcode.com tab (DevTools → Application → Cookies). After that, every vault you crack is submitted to LeetCode with the same code, and **Sync** sends the ones you cracked earlier. The cookies stay in the game's database on your machine. Premium-only problems are skipped without LeetCode Premium. When the cookie expires (every few weeks), paste a fresh one.
+**LeetCode sync:** when you pick or create a player, the game asks you to connect LeetCode. Paste the `LEETCODE_SESSION` and `csrftoken` cookies from a logged-in leetcode.com tab (DevTools → Application → Cookies). From then on, every vault you crack is submitted to LeetCode with the same code. Solves from before you connected are sent right away. Next time you log in, the game reconnects by itself.
+- Nothing gets lost. Solves made while you're not connected, or after the session expires, wait and go up as soon as you reconnect. Network errors are retried automatically.
+- LeetCode sessions do expire, and the game can't renew one without you. When that happens, the next login asks you to paste fresh cookies.
+- The cookies stay in the game's database on your machine. Premium-only problems are skipped unless your account has Premium.
 
 **AI coach:** set `ANTHROPIC_API_KEY` in `.env` (Claude, default `claude-sonnet-5-5`), or point `HEIST_AI_BASE_URL` / `HEIST_AI_MODEL` at a local model such as Ollama. See `.env.example`.
 

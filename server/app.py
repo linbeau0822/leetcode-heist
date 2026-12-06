@@ -240,10 +240,7 @@ class Handler(BaseHTTPRequestHandler):
                 result["reward"] = store.record(pid, p, lang, code, result, today,
                                                 [summary(x) for x in problems.ordered()])
             if result["status"] == "accepted":
-                acct = store.lc_account(pid)
-                if acct and acct["auto"] and not acct["expired"]:
-                    lc_sync.enqueue(pid, p["id"], lang)
-                    result["leetcode"] = "queued"
+                result["leetcode"] = lc_sync.record_crack(pid, p["id"], lang)
         self.send_json(result)
 
 
@@ -319,23 +316,22 @@ def _leetcode_action(self, pid, data):
         session, csrf = str(data.get("session") or "").strip(), str(data.get("csrf") or "").strip()
         if not session or not csrf:
             return self.send_json({"error": "Paste both cookies: LEETCODE_SESSION and csrftoken."}, 400)
+        c = leetcode.Client(session, csrf)
         try:
-            who = leetcode.Client(session, csrf).whoami()
+            who = c.whoami()
         except leetcode.LeetCodeError as e:
             return self.send_json({"error": str(e)}, 400)
-        store.lc_link(pid, session, csrf, who["username"], who["premium"])
-        lc_sync.wake.set()
-    elif op == "unlink":
+        store.lc_link(pid, c.session, c.csrf, who["username"], who["premium"])
+        lc_sync.queue_all(pid)          # everything cracked so far goes up right away
+        return self.send_json({**store.lc_public(pid), "check": "ok"})
+    if op == "check":                   # on login: reconnect with the saved session
+        res = lc_sync.check(pid)
+        return self.send_json({**store.lc_public(pid), "check": res})
+    if op == "unlink":
         store.lc_unlink(pid)
-    elif op == "auto":
-        store.lc_set_auto(pid, bool(data.get("on")))
-    elif op == "sync":
-        if not store.lc_account(pid):
-            return self.send_json({"error": "Link your LeetCode account first."}, 400)
-        only = data.get("problem")
-        for problem_id, lang in store.lc_backlog(pid):
-            if only is None or only == problem_id:
-                lc_sync.enqueue(pid, problem_id, lang)
+    elif op == "retry":
+        store.lc_retry(pid, str(data.get("problem")))
+        lc_sync.wake.set()
     else:
         return self.send_json({"error": "unknown LeetCode action"}, 400)
     self.send_json(store.lc_public(pid))

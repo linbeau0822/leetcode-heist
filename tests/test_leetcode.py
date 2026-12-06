@@ -21,7 +21,8 @@ from reference_solutions import SOLUTIONS  # noqa: E402
 
 SUBMITS = []          # what the fake LeetCode received
 CHECKS = {}           # submission id -> times polled
-STATE = {"forbid": False}
+STATE = {"forbid": False, "fail_once": False, "signed_out": False}
+SEEN_SESSIONS = []
 QIDS = {"two-sum": "1", "valid-parentheses": "20", "contains-duplicate": "217", "meeting-rooms": "252", "climbing-stairs": "70"}
 
 
@@ -47,14 +48,25 @@ class FakeLC(BaseHTTPRequestHandler):
             return self.reply({"detail": "CSRF"}, 403)
         if self.path == "/graphql/":
             if "userStatus" in body["query"]:
-                ok = ck.get("LEETCODE_SESSION") == "good-session"
-                return self.reply({"data": {"userStatus": {"isSignedIn": ok, "username": "heister" if ok else None, "isPremium": False}}})
+                ok = ck.get("LEETCODE_SESSION", "").startswith("good-session") and not STATE["signed_out"]
+                b = json.dumps({"data": {"userStatus": {"isSignedIn": ok, "username": "heister" if ok else None, "isPremium": False}}}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                if ok:   # LeetCode hands back a refreshed session
+                    self.send_header("Set-Cookie", "LEETCODE_SESSION=good-session-2; Path=/; HttpOnly")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                return self.wfile.write(b)
             slug = body["variables"]["titleSlug"]
             return self.reply({"data": {"question": {"questionId": QIDS[slug], "isPaidOnly": slug == "meeting-rooms"} if slug in QIDS else None}})
         m = re.fullmatch(r"/problems/([\w-]+)/submit/", self.path)
         if m:
+            SEEN_SESSIONS.append(ck.get("LEETCODE_SESSION"))
             if STATE["forbid"]:
                 return self.reply({"detail": "nope"}, 403)
+            if STATE["fail_once"]:
+                STATE["fail_once"] = False
+                return self.reply({"detail": "upstream hiccup"}, 502)
             SUBMITS.append({"slug": m.group(1), "referer": self.headers.get("Referer"), **body})
             return self.reply({"submission_id": 1000 + len(SUBMITS)})
         self.reply({}, 404)
@@ -93,7 +105,8 @@ def main():
     port = free_port()
     tmp = tempfile.mkdtemp()
     env = dict(os.environ, PORT=str(port), HEIST_DB=os.path.join(tmp, "t.db"), HEIST_QUIET="1",
-               HEIST_LEETCODE_URL="http://127.0.0.1:%d" % lc.server_address[1], HEIST_LEETCODE_SPACING="0.1")
+               HEIST_LEETCODE_URL="http://127.0.0.1:%d" % lc.server_address[1], HEIST_LEETCODE_SPACING="0.1",
+               HEIST_LEETCODE_BACKOFF="1")
     srv = subprocess.Popen([sys.executable, os.path.join(HERE, "..", "server", "app.py")], env=env,
                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     base = "http://127.0.0.1:%d" % port
@@ -126,57 +139,66 @@ def main():
                 time.sleep(0.2)
             return call(base, P + "/leetcode")[1]["sync"].get(problem)
 
-        # solved before linking: nothing is sent
+        # solved before connecting: kept as "waiting", nothing is sent yet
         r = submit("two-sum", "python", SOLUTIONS["two-sum"]["python"])
-        check("crack before linking stays local", r["status"] == "accepted" and "leetcode" not in r and not SUBMITS)
+        check("crack before connecting waits for LeetCode", r["status"] == "accepted" and r.get("leetcode") == "waiting" and not SUBMITS, r.get("leetcode"))
         submit("meeting-rooms", "python", PY["meeting-rooms"])
+        _, r = call(base, P + "/leetcode", {"op": "check"})
+        check("login check on an unlinked player", r["check"] == "unlinked" and not r["linked"], r)
 
         code, r = call(base, P + "/leetcode", {"op": "link", "session": "bad", "csrf": "tok"})
         check("wrong cookies are refused", code == 400 and "signed in" in r["error"], r)
         code, r = call(base, P + "/leetcode", {"op": "link", "session": "good-session", "csrf": "tok"})
-        check("link shows the LeetCode username", code == 200 and r["linked"] and r["username"] == "heister", r)
+        check("connect shows the LeetCode username", code == 200 and r["linked"] and r["username"] == "heister", r)
         check("cookies never reach the browser", "good-session" not in json.dumps(r) and "tok" not in json.dumps(r))
+        st = wait_for("two-sum")
+        check("earlier crack syncs right after connecting", st and st["status"] == "accepted", st)
+        check("refreshed session cookie is kept and used", SEEN_SESSIONS and SEEN_SESSIONS[-1] == "good-session-2", SEEN_SESSIONS)
+        st = wait_for("meeting-rooms")
+        check("premium problem skipped without Premium", st and st["status"] == "skipped", st)
 
-        # auto-sync after a crack
+        # every crack while connected goes up
         r = submit("valid-parentheses", "javascript", SOLUTIONS["valid-parentheses"]["javascript"])
-        check("accepted crack is queued for LeetCode", r.get("leetcode") == "queued", r.get("leetcode"))
+        check("crack is queued for LeetCode", r.get("leetcode") == "queued", r.get("leetcode"))
         st = wait_for("valid-parentheses")
         check("synced crack is accepted on LeetCode", st and st["status"] == "accepted" and "4 ms" in st["message"], st)
         sub = next(s for s in SUBMITS if s["slug"] == "valid-parentheses")
         check("same code, LeetCode language and question id",
-              sub["typed_code"] == SOLUTIONS["valid-parentheses"]["javascript"] and sub["lang"] == "javascript" and sub["question_id"] == "20",
-              sub)
-
-        # backfill the vaults cracked before linking
-        code, r = call(base, P + "/leetcode", {"op": "sync"})
-        check("backfill queues earlier cracks", code == 200 and r["sync"].get("two-sum", {}).get("status") in ("queued", "submitting", "accepted"), r)
-        st = wait_for("two-sum")
-        check("backfilled problem accepted", st and st["status"] == "accepted", st)
-        st = wait_for("meeting-rooms")
-        check("premium problem skipped without Premium", st and st["status"] == "skipped", st)
+              sub["typed_code"] == SOLUTIONS["valid-parentheses"]["javascript"] and sub["lang"] == "javascript" and sub["question_id"] == "20", sub)
         check("python goes up as python3", any(s["slug"] == "two-sum" and s["lang"] == "python3" for s in SUBMITS))
 
-        # a LeetCode rejection is reported, not hidden
+        # LeetCode's own verdict is reported
         wrong = PY["contains-duplicate"].replace("return", "# WRONG\n        return", 1)
         submit("contains-duplicate", "python", wrong)
         st = wait_for("contains-duplicate")
         check("LeetCode rejection is shown", st and st["status"] == "rejected" and "3/63" in st["message"], st)
 
-        # expired session: marked, and nothing else gets hammered
-        STATE["forbid"] = True
-        submit("climbing-stairs", "python", PY.get("climbing-stairs") or "class Solution:\n    def climbStairs(self, n: int) -> int:\n        a, b = 1, 1\n        for _ in range(n):\n            a, b = b, a + b\n        return a\n")
-        st = wait_for("climbing-stairs")
-        acct = call(base, P + "/leetcode")[1]
-        check("expired cookie flagged", st and st["status"] == "error" and acct["expired"], (st, acct))
-        r = submit("climbing-stairs", "javascript", "var climbStairs = function(n) { let a = 1, b = 1; for (let i = 0; i < n; i++) [a, b] = [b, a + b]; return a; };")
-        check("no auto-sync while expired", "leetcode" not in r)
-        STATE["forbid"] = False
-        call(base, P + "/leetcode", {"op": "link", "session": "good-session", "csrf": "tok"})
+        # a network hiccup is retried, not dropped
+        STATE["fail_once"] = True
+        submit("climbing-stairs", "python", "class Solution:\n    def climbStairs(self, n: int) -> int:\n        a, b = 1, 1\n        for _ in range(n):\n            a, b = b, a + b\n        return a\n")
         st = wait_for("climbing-stairs", ("accepted",))
-        check("re-linking retries the failed sync", st and st["status"] == "accepted", st)
+        check("transient failure retried until accepted", st and st["status"] == "accepted", st)
+
+        # session expires mid-sync: solves wait, nothing is lost
+        STATE["forbid"] = True
+        r = submit("contains-duplicate", "javascript", "var containsDuplicate = function(nums) { return new Set(nums).size !== nums.length; };")
+        st = wait_for("contains-duplicate", ("waiting",))
+        acct = call(base, P + "/leetcode")[1]
+        check("expired session: solve waits, account flagged", st and st["status"] == "waiting" and acct["expired"], (st, acct))
+        r = submit("valid-anagram", "python", PY["valid-anagram"])
+        check("cracks while expired are kept", r.get("leetcode") == "waiting", r.get("leetcode"))
+        STATE["forbid"], STATE["signed_out"] = False, True
+        _, r = call(base, P + "/leetcode", {"op": "check"})
+        check("login notices the expired session", r["check"] == "expired", r)
+        STATE["signed_out"] = False
+        QIDS["valid-anagram"] = "242"
+        _, r = call(base, P + "/leetcode", {"op": "check"})
+        check("login reconnects with a working session", r["check"] == "ok" and not r["expired"], r)
+        a, b = wait_for("contains-duplicate", ("accepted",)), wait_for("valid-anagram", ("accepted",))
+        check("everything that waited syncs after reconnecting", a and b and a["status"] == b["status"] == "accepted", (a, b))
 
         call(base, P + "/leetcode", {"op": "unlink"})
-        check("unlink", not call(base, P + "/leetcode")[1]["linked"])
+        check("disconnect", not call(base, P + "/leetcode")[1]["linked"])
     finally:
         srv.terminate()
         lc.shutdown()
