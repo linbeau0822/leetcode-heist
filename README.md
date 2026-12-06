@@ -35,6 +35,7 @@ Open **http://localhost:8080** and create a player. The first build takes a few 
 2. Read the briefing, pick a language, and write your solution.
 3. **Test run** (`Ctrl+'`) checks the examples. **Crack the vault** (`Ctrl+Enter`) runs every hidden test.
 4. Pass them all to get paid. Your solution is saved to your Safehouse.
+5. Stuck? **Debug** (Python and JavaScript) records a run on one test case. Click line numbers to set breakpoints, then step forward or back (F7 into, F8 over, F9 next breakpoint; add Shift to go back or step out) while watching the variables, the call stack and the output.
 
 | Key | Action |
 | --- | --- |

@@ -4,6 +4,7 @@ import { CodeEditor } from './editor.js';
 import { sfx } from './sound.js';
 import { icon } from './pixel.js';
 import { Coach } from './coach.js';
+import { DebugPanel } from './debugpanel.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -28,12 +29,13 @@ const STATUS_TEXT = {
 export class Mission {
   constructor(app) {
     this.app = app;
-    this.editor = new CodeEditor($('#m-editor'));
+    this.editor = new CodeEditor($('#m-editor'), { breakpoints: true });
     this.cache = {};
     this.busy = false;
     this.saveTimer = null;
-    this.editor.onChange(() => this.scheduleSave());
+    this.editor.onChange(() => { this.scheduleSave(); this.debug?.markStale(); });
     this.coach = new Coach(app, this);
+    this.debug = new DebugPanel(app, this);
     $('#m-close').onclick = () => this.app.closeOverlay('mission');
     $('#m-run').onclick = () => this.run('run');
     $('#m-submit').onclick = () => this.run('submit');
@@ -97,6 +99,7 @@ export class Mission {
     this.loadCode();
     this.resetResults();
     this.coach.load();
+    this.debug.load();
     this.showTab('#m-tabs', '.m-left', 'brief');
     this.showTab('#r-tabs', '.results', 'locks');
     setTimeout(() => this.editor.focus(), 50);
@@ -114,6 +117,7 @@ export class Mission {
     this.app.setPref('lang', lang);
     this.loadCode();
     this.renderCustom();
+    this.debug.load();
   }
   reset() {
     const b = $('#m-reset');
@@ -182,7 +186,7 @@ export class Mission {
       `<button class="btn small" data-load="${l}">Load</button></header><pre>${esc(v.code)}</pre></div>`).join('');
     box.querySelectorAll('[data-load]').forEach(b => b.onclick = () => {
       const l = b.dataset.load;
-      if (l !== this.lang) { this.lang = l; $('#m-lang').value = l; this.app.setPref('lang', l); }
+      if (l !== this.lang) { this.lang = l; $('#m-lang').value = l; this.app.setPref('lang', l); this.debug.load(); }
       this.editor.setValue(s.langs[l].code, l);
       this.scheduleSave();
     });

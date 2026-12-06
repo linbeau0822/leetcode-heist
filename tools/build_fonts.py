@@ -18,7 +18,7 @@ SRC = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/opentype/unifont/u
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "fonts")
 PX = 64                      # font units per pixel; 16px em -> 1024 units
 ASC, DESC = 14, 2            # Unifont: 14px above baseline, 2 below
-EXTRA = "✓✗★☆↻→←↑↓·…—–•▶■×▲▼♥°±≤≥≠‘’“”é"
+EXTRA = "◀●↷↶✓✗★☆↻→←↑↓·…—–•▶■×▲▼♥°±≤≥≠‘’“”é"
 CHARS = [chr(c) for c in range(0x20, 0x7F)] + list(EXTRA)
 
 

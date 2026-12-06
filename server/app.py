@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import coach  # noqa: E402
+import debugger  # noqa: E402
 import runner  # noqa: E402
 from game import SHOP, Store  # noqa: E402
 from typesys import FnSpec, TypeError_  # noqa: E402
@@ -176,6 +177,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.run_code(pid, data)
             if action == "coach":
                 return self.coach(pid, data)
+            if action == "debug":
+                return self.debug_run(pid, data)
             self.send_json({"error": "not found"}, 404)
         except (ValueError, TypeError_) as e:
             self.send_json({"error": str(e)}, 400)
@@ -263,6 +266,31 @@ def _coach(self, pid, data):
 
 
 Handler.coach = _coach
+
+
+def _debug_run(self, pid, data):
+    p = problems.get(data.get("problem"))
+    if not p:
+        return self.send_json({"error": "no such problem"}, 404)
+    lang, code = data.get("lang"), str(data.get("code", ""))
+    n_examples = p.get("examples", min(3, len(p["tests"])))
+    if data.get("case") is not None:
+        k = int(data["case"])
+        if not 0 <= k < n_examples:
+            return self.send_json({"error": "Pick one of the examples or use custom input."}, 400)
+        args, expected, has_expected = p["tests"][k]["args"], p["tests"][k]["expected"], True
+    else:
+        args, expected, has_expected = data.get("args"), None, False
+    store.save_draft(pid, p["id"], lang, code)
+    try:
+        with run_slots:
+            result = debugger.debug(p, lang, code, args, expected, has_expected)
+    except debugger.DebugError as e:
+        return self.send_json({"error": str(e)}, 400)
+    self.send_json(result)
+
+
+Handler.debug_run = _debug_run
 
 
 def main():

@@ -103,6 +103,7 @@
           <button class="btn small ghost" id="m-reset" title="Reset to starter code">Reset</button>
           <span class="spacer"></span>
           <span id="m-save" class="savestate"></span>
+          <button class="btn small" id="m-debug" title="Step through your code on one test case"><span id="m-debug-ico"></span>Debug</button>
           <button class="btn small" id="m-run" title="Run example tests (Ctrl+')">&#9654; Test run</button>
           <button class="btn small primary" id="m-submit" title="Run every test (Ctrl+Enter)"><span id="m-submit-ico"></span>Crack the vault</button>
         </div>
@@ -112,6 +113,7 @@
             <button data-tab="locks" class="active">Locks</button>
             <button data-tab="custom">Custom input</button>
             <button data-tab="console">Console</button>
+            <button data-tab="debug">Debugger</button>
           </nav>
           <div class="tab-pane active" data-pane="locks">
             <div id="r-summary" class="r-summary">Run your code to start picking the locks.</div>
@@ -122,6 +124,27 @@
             <div id="r-custom" class="custom"></div>
           </div>
           <div class="tab-pane" data-pane="console"><pre id="r-console" class="console"></pre></div>
+          <div class="tab-pane dbg-pane" data-pane="debug">
+            <div class="dbg-bar">
+              <select id="dbg-case" title="Test case to debug"></select>
+              <button class="btn small primary" id="dbg-run" type="button">&#9654; Debug</button>
+              <span class="dbg-ctl">
+                <button class="btn small" id="dbg-rcont" type="button" title="Back to previous breakpoint (Shift+F9)">&#9664;&#9664;</button>
+                <button class="btn small" id="dbg-back" type="button" title="Step back (Shift+F7)">&#9664; Back</button>
+                <button class="btn small" id="dbg-into" type="button" title="Step into (F7)">Into &darr;</button>
+                <button class="btn small" id="dbg-over" type="button" title="Step over (F8)">Over &#8631;</button>
+                <button class="btn small" id="dbg-out" type="button" title="Step out (Shift+F8)">Out &uarr;</button>
+                <button class="btn small" id="dbg-cont" type="button" title="Continue to next breakpoint (F9)">&#9654;&#9654;</button>
+              </span>
+              <span id="dbg-pos" class="dbg-pos"></span>
+            </div>
+            <input type="range" id="dbg-slider" class="dbg-slider" min="0" max="0" value="0" title="Scrub through the run">
+            <div id="dbg-msg" class="dbg-msg"></div>
+            <div class="dbg-body">
+              <div class="dbg-col"><h5>Variables <span id="dbg-frame" class="muted"></span></h5><div id="dbg-vars" class="dbg-vars"></div></div>
+              <div class="dbg-col"><h5>Call stack</h5><div id="dbg-stack" class="dbg-stack"></div><h5>Output so far</h5><pre id="dbg-stdout" class="dbg-out"></pre></div>
+            </div>
+          </div>
         </div>
       </section>
     </div>

@@ -65,14 +65,29 @@ const COMMENT = { python: '#', javascript: '//', java: '//', kotlin: '//', cpp: 
 const IND = '    ';
 
 export class CodeEditor {
-  constructor(host, { readOnly = false } = {}) {
+  constructor(host, { readOnly = false, breakpoints = false } = {}) {
     this.lang = 'python';
     this.readOnly = readOnly;
+    this.bps = new Set();
+    this.bpListeners = [];
+    this.execLine = null;
     this.el = document.createElement('div');
     this.el.className = 'ed' + (readOnly ? ' ro' : '');
-    this.el.innerHTML = '<div class="ed-gutter"><div class="ed-lines"></div></div><div class="ed-main"><pre></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div>';
+    this.el.innerHTML = '<div class="ed-gutter"><div class="ed-lines"></div></div><div class="ed-main"><div class="ed-exec hidden"></div><pre></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div>';
+    if (breakpoints) this.el.classList.add('bp-on');
     host.appendChild(this.el);
     this.lines = this.el.querySelector('.ed-lines');
+    this.exec = this.el.querySelector('.ed-exec');
+    if (breakpoints) {
+      this.lines.addEventListener('mousedown', (e) => {
+        const d = e.target.closest('.ed-lines > div'); if (!d) return;
+        e.preventDefault();
+        const n = [...this.lines.children].indexOf(d) + 1;
+        if (this.bps.has(n)) this.bps.delete(n); else this.bps.add(n);
+        this.paintGutter();
+        this.bpListeners.forEach(f => f(new Set(this.bps)));
+      });
+    }
     this.pre = this.el.querySelector('pre');
     this.ta = this.el.querySelector('textarea');
     this.ta.readOnly = readOnly;
@@ -100,12 +115,34 @@ export class CodeEditor {
       let h = '';
       for (let i = 1; i <= n; i++) h += `<div>${i}</div>`;
       this.lines.innerHTML = h;
+      this.curLine = null;
+      this.paintGutter();
     }
     this.sync(); this.markLine();
   }
   sync() {
     this.pre.style.transform = `translate(${-this.ta.scrollLeft}px, ${-this.ta.scrollTop}px)`;
     this.lines.style.transform = `translateY(${-this.ta.scrollTop}px)`;
+    if (this.execLine) this.exec.style.transform = `translateY(${(this.execLine - 1) * 20 - this.ta.scrollTop}px)`;
+  }
+  // ---- debugger support
+  onBreakpoints(f) { this.bpListeners.push(f); }
+  setBreakpoints(set) { this.bps = new Set(set); this.paintGutter(); }
+  paintGutter() {
+    [...this.lines.children].forEach((d, i) => {
+      d.classList.toggle('bp', this.bps.has(i + 1));
+      d.classList.toggle('exec', this.execLine === i + 1);
+    });
+  }
+  setExecLine(line, kind = 'line') {
+    this.execLine = line || null;
+    this.exec.classList.toggle('hidden', !line);
+    this.exec.className = 'ed-exec' + (line ? ' ' + kind : ' hidden');
+    if (line) {
+      const top = (line - 1) * 20, ta = this.ta;
+      if (top < ta.scrollTop + 20 || top > ta.scrollTop + ta.clientHeight - 60) ta.scrollTop = Math.max(0, top - ta.clientHeight / 3);
+    }
+    this.sync(); this.paintGutter();
   }
   markLine() {
     const ln = this.ta.value.slice(0, this.ta.selectionStart).split('\n').length;

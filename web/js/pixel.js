@@ -201,6 +201,7 @@ const ICONS = {
   coin: { rows: ['..KKKK..', '.KYYYYK.', 'KYYKKYOK', 'KYKYYYOK', 'KYYKKYOK', 'KYYYYKOK', 'KYKKKYOK', '.KOOOOK.', '..KKKK..'], c: { K: P.black, Y: P.yellow, O: P.orange } },
   star: { rows: ['...KK...', '...YY...', 'KKKYYKKK', '.KYYYYK.', '..KYYK..', '.KYKKYK.', '.KK..KK.'], c: { K: P.black, Y: P.yellow } },
   pin: { rows: ['.KKKK.', 'KRRRRK', 'KRWWRK', 'KRWWRK', '.KRRK.', '..KK..'], c: { K: P.black, R: P.red, W: P.white } },
+  bug: { rows: ['.K....K.', '..K..K..', '.KRRRRK.', 'KRRKKRRK', '.KRRRRK.', 'KRKRRKRK', '.KRRRRK.', 'K.KKKK.K'], c: { K: P.black, R: P.red } },
   fixer: { rows: ['...KKKK...', '..KHHHHK..', '..KRRRRK..', 'KKKKKKKKKK', '.KSSSSSSK.', '.KGGSKGGK.', '.KSSSSSSK.', '.KSSKKSSK.', '..KSSSSK..', '.KCCWWCCK.', 'KCCCWWCCCK'],
     c: { K: P.black, H: P.slate, R: P.red, S: P.peach, G: P.blue, C: P.plumgray, W: P.white } },
   flag: { rows: ['KYYYY.', 'KYYYYY', 'KYYYY.', 'K.....', 'K.....', 'K.....'], c: { K: P.white, Y: P.green } },
