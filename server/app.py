@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import coach  # noqa: E402
 import debugger  # noqa: E402
+import leetcode  # noqa: E402
 import runner  # noqa: E402
 from game import SHOP, Store  # noqa: E402
 from typesys import FnSpec, TypeError_  # noqa: E402
@@ -68,17 +69,23 @@ class Problems:
 
 
 problems = Problems(PROBLEM_DIR)
+lc_sync = leetcode.Syncer(store, problems.get)
 
 
 def summary(p):
-    return {"id": p["id"], "title": p["title"], "difficulty": p["difficulty"], "topic": p.get("topic", "Misc"),
-            "order": p.get("order", 9999)}
+    out = {"id": p["id"], "title": p["title"], "difficulty": p["difficulty"], "topic": p.get("topic", "Misc"),
+           "order": p.get("order", 9999)}
+    for k in ("hideUnlessSolved", "premium"):
+        if p.get(k):
+            out[k] = True
+    return out
 
 
 def detail(p):
     n = p.get("examples", min(3, len(p["tests"])))
     return {**summary(p), "description": p["description"], "constraints": p.get("constraints", []),
-            "hints": p.get("hints", []), "function": p["function"], "compare": p.get("compare", "exact"),
+            "hints": p.get("hints", []), "function": FnSpec(p["function"]).client(), "compare": p.get("compare", "exact"),
+            "checker": p.get("checker"),
             "examples": p["tests"][:n], "hidden_count": len(p["tests"]) - n, "starters": p["_starters"]}
 
 
@@ -141,6 +148,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(detail(p)) if p else self.send_json({"error": "no such problem"}, 404)
             if path == "/api/players":
                 return self.send_json(store.players())
+            m = re.fullmatch(r"/api/player/(\d+)/leetcode", path)
+            if m:
+                return self.send_json(store.lc_public(int(m.group(1))))
             m = re.fullmatch(r"/api/player/(\d+)", path)
             if m:
                 q = dict(x.split("=", 1) for x in (urlparse(self.path).query or "").split("&") if "=" in x)
@@ -182,6 +192,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.coach(pid, data)
             if action == "debug":
                 return self.debug_run(pid, data)
+            if action == "leetcode":
+                return self.leetcode_action(pid, data)
             self.send_json({"error": "not found"}, 404)
         except (ValueError, TypeError_) as e:
             self.send_json({"error": str(e)}, 400)
@@ -227,6 +239,11 @@ class Handler(BaseHTTPRequestHandler):
             if result["status"] != "error":
                 result["reward"] = store.record(pid, p, lang, code, result, today,
                                                 [summary(x) for x in problems.ordered()])
+            if result["status"] == "accepted":
+                acct = store.lc_account(pid)
+                if acct and acct["auto"] and not acct["expired"]:
+                    lc_sync.enqueue(pid, p["id"], lang)
+                    result["leetcode"] = "queued"
         self.send_json(result)
 
 
@@ -296,6 +313,37 @@ def _debug_run(self, pid, data):
 Handler.debug_run = _debug_run
 
 
+def _leetcode_action(self, pid, data):
+    op = data.get("op")
+    if op == "link":
+        session, csrf = str(data.get("session") or "").strip(), str(data.get("csrf") or "").strip()
+        if not session or not csrf:
+            return self.send_json({"error": "Paste both cookies: LEETCODE_SESSION and csrftoken."}, 400)
+        try:
+            who = leetcode.Client(session, csrf).whoami()
+        except leetcode.LeetCodeError as e:
+            return self.send_json({"error": str(e)}, 400)
+        store.lc_link(pid, session, csrf, who["username"], who["premium"])
+        lc_sync.wake.set()
+    elif op == "unlink":
+        store.lc_unlink(pid)
+    elif op == "auto":
+        store.lc_set_auto(pid, bool(data.get("on")))
+    elif op == "sync":
+        if not store.lc_account(pid):
+            return self.send_json({"error": "Link your LeetCode account first."}, 400)
+        only = data.get("problem")
+        for problem_id, lang in store.lc_backlog(pid):
+            if only is None or only == problem_id:
+                lc_sync.enqueue(pid, problem_id, lang)
+    else:
+        return self.send_json({"error": "unknown LeetCode action"}, 400)
+    self.send_json(store.lc_public(pid))
+
+
+Handler.leetcode_action = _leetcode_action
+
+
 def _files(*dirs, exts=(".py",)):
     out = {}
     for d in dirs:
@@ -339,6 +387,7 @@ def main():
     if os.environ.get("HEIST_RELOAD") == "1":
         threading.Thread(target=_watch_server, daemon=True).start()
         print("Hot reload: on", flush=True)
+    lc_sync.start()
     ThreadingHTTPServer((host, port), Handler).serve_forever()
 
 

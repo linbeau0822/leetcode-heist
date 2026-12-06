@@ -152,6 +152,7 @@ const cache = new Map();
 function cached(key, make) { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); }
 
 export function personSprite(dir, frame, outfit, hair = P.wine, skin = P.peach, badge = false) {
+  frame = Number.isFinite(frame) ? ((Math.floor(frame) % 2) + 2) % 2 : 0;   // only two walk frames, never negative
   return cached(`p|${dir}|${frame}|${outfit}|${hair}|${skin}|${badge}`, () => {
     const d = dir === 'left' ? 'right' : dir;
     const s = makeSprite(PERSON[d][frame], { H: hair, S: skin, C: outfit, L: P.navy });

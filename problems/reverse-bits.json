@@ -1,0 +1,40 @@
+{
+ "id": "reverse-bits",
+ "title": "Reverse Bits",
+ "difficulty": "Easy",
+ "topic": "Bit Manipulation",
+ "description": "Treat `n` as a 32-bit pattern and reverse the order of its bits: bit 0 swaps with bit 31, bit 1 with bit 30, and so on. Return the result. (`n` is even, so the reversed value always fits in a signed 32-bit integer.)",
+ "constraints": [
+  "0 <= n <= 2^31 - 2",
+  "n is even"
+ ],
+ "hints": [
+  "Shift the answer left and n right 32 times, moving n's lowest bit into the answer each time."
+ ],
+ "function": {
+  "name": "reverseBits",
+  "params": [
+   {
+    "name": "n",
+    "type": "int"
+   }
+  ],
+  "returns": "int"
+ },
+ "leetcode": "reverse-bits",
+ "examples": 2,
+ "order": 67,
+ "tests": [
+  {"args":[43261596],"expected":964176192},
+  {"args":[2147483644],"expected":1073741822},
+  {"args":[0],"expected":0},
+  {"args":[2],"expected":1073741824},
+  {"args":[1073741824],"expected":2},
+  {"args":[2147483646],"expected":2147483646},
+  {"args":[123456788],"expected":682875616},
+  {"args":[201741184],"expected":30040112},
+  {"args":[2061362388],"expected":724024158},
+  {"args":[1933095302],"expected":1636637902},
+  {"args":[1911680334],"expected":1924632462}
+ ]
+}

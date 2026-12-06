@@ -1,0 +1,42 @@
+{
+ "id": "same-tree",
+ "title": "Same Tree",
+ "difficulty": "Easy",
+ "topic": "Trees",
+ "description": "Return `true` if trees `p` and `q` have exactly the same shape and the same value in every matching node.",
+ "constraints": [
+  "0 <= number of nodes <= 100",
+  "-10^4 <= Node.val <= 10^4"
+ ],
+ "hints": [
+  "Two trees match when their roots match and both pairs of subtrees match."
+ ],
+ "function": {
+  "name": "isSameTree",
+  "params": [
+   {
+    "name": "p",
+    "type": "TreeNode"
+   },
+   {
+    "name": "q",
+    "type": "TreeNode"
+   }
+  ],
+  "returns": "bool"
+ },
+ "leetcode": "same-tree",
+ "examples": 3,
+ "order": 26,
+ "tests": [
+  {"args":[[1,2,3],[1,2,3]],"expected":true},
+  {"args":[[1,2],[1,null,2]],"expected":false},
+  {"args":[[1,2,1],[1,1,2]],"expected":false},
+  {"args":[[],[]],"expected":true},
+  {"args":[[1],[]],"expected":false},
+  {"args":[[0],[0]],"expected":true},
+  {"args":[[-29,39,-24,-23,46,-68,null,65,98,88,-32],[-29,39,-24,-23,46,-68,null,65,98,88,-32]],"expected":true},
+  {"args":[[-30,-24,73,77,null,79,-26,null,83,-61,14,-83,-61,39,91,-21,null,null,null,-96,null,-14,null,null,-64,-52,-53,null,54,-59,-63,18,87,null,96,null,53,null,89,-45,-99,32,null,-24,71,null,44,-32,100,-46,86,-50,-40,87,-42,2,31,null,78,69,-50,100,null,-42,null,-73,null,-87,null,23,null,85,-10,47,-14,null,-53,null,null,-60,-7,-73,45,89,null,85,46,87,93,null,-80,null,5,21,-30,null,-85,-83,null,57,60,-83,null,26,-86,null,-22,-72,null,-64,-62,35,-85,-33,null,-29,89,72,-46,-55,null,null,70,1,-68,46,-54,null,null,-70,91,13,44,-16,null,97,67],[-30,-24,73,77,null,79,-26,null,83,-61,14,-83,-61,39,91,-21,null,null,null,-96,null,-14,null,null,-64,-52,-53,null,54,-59,-63,18,87,null,96,null,53,null,89,-45,-99,32,null,-24,71,null,44,-32,100,-46,86,-50,-40,87,-42,2,31,null,78,69,-50,100,null,-42,null,-73,null,-87,null,23,null,85,-10,47,-14,null,-53,null,null,-60,-7,-73,45,89,null,85,46,87,93,null,-80,null,5,21,-30,null,-85,-83,null,57,60,-83,null,26,-86,null,-22,-72,null,-64,-62,35,-85,-33,null,-29,89,72,-46,-55,null,null,70,1,-68,46,-54,null,null,-70,91,13,44,-16,null,97,67]],"expected":true},
+  {"args":[[59,null,58,null,95,-55,79,null,null,-41,-9,34,null,48,null,36,null,-40,-95,-32,null,65,null,5,40,null,null,-73,null,-17,92,null,-11,-40,90,21,-93,-8,11,-52,-29,38,null,null,-31,35,96,null,59,10,null,-49,-39,-8,14,-60,44,-63,null,null,null,null,-42,null,null,-1,null,null,91,-43,-79,-78,null,-88,-25,null,-87],[59,null,58,null,95,-55,79,null,null,-41,-9,34,null,48,null,36,null,-40,-95,-32,null,65,null,5,40,null,null,-73,null,-17,92,null,-11,-40,90,21,-93,-8,11,-52,-29,38,null,null,-31,35,96,null,59,10,null,-49,-39,-8,14,-60,44,-63,null,null,null,null,-42,null,null,-1,null,null,91,-43,-79,-78,null,-88,-25,null,-86]],"expected":false}
+ ]
+}

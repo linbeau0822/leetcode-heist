@@ -1,0 +1,38 @@
+{
+ "id": "palindromic-substrings",
+ "title": "Palindromic Substrings",
+ "difficulty": "Medium",
+ "topic": "1-D Dynamic Programming",
+ "description": "Count the substrings of `s` that are palindromes. Substrings at different positions count separately even if they're equal.",
+ "constraints": [
+  "1 <= s.length <= 1000",
+  "s contains lowercase English letters"
+ ],
+ "hints": [
+  "Expand around each of the 2n - 1 centers and count every successful step."
+ ],
+ "function": {
+  "name": "countSubstrings",
+  "params": [
+   {
+    "name": "s",
+    "type": "string"
+   }
+  ],
+  "returns": "int"
+ },
+ "leetcode": "palindromic-substrings",
+ "examples": 2,
+ "order": 47,
+ "tests": [
+  {"args":["abc"],"expected":3},
+  {"args":["aaa"],"expected":6},
+  {"args":["a"],"expected":1},
+  {"args":["ab"],"expected":2},
+  {"args":["aba"],"expected":4},
+  {"args":["abba"],"expected":6},
+  {"args":["baabaaaabaabbbbbaaabbbaabbabbaababbabababbbbaababbbaabbaabaaababbaaabbbabbbabbbbbaabababaaaabaabaabbbbbbabbbbbbbbbbaabababbaaababaabbbabbbaabaaabbbbabbaabaabbaabaaabbbabbbbabbaabababbbabaaaaabbabbaabababaaabaabaaaabaaaaaababbbabbaabbbabbbbaaabaabbabbbabbaababbabbaaaaabbbabbabbbbbaabaaabaababbbabaabaaaabbbbbbbbabbabaaabbabbaabbaabaaabbbbbbabbaaabbbaaabbbababababaaaaaabaaaaaabababbaaabaaababbaaabbaaabbbabababbabbabbbbaaaaabbbabbbbabaaabbaababbabbabaaabaaababbbabbaaabbaabababbaaabbaabbaabaaaaaaababaaaaababaabbbaaababaababaabbababbbbbabbabaabbaaaaabbaaaaaaabbbbaaaaabaaababaabbbbbbaabaababbbabbbaabbaaababbbbabababaabbbbaaabababbaaabbbaaaabbbabbbbbaaaabababaabbabbbababbbabaabaaaabaabbabbabaaaaaabaababbaaaabbaaabbbabbababbababbabbbaaaabbababbabbaaaaabababbaaabbbbbbababbbbbbbaababbaabaabaabbbbababbbbaababbababbbbaabbbbbabbbbbabbabaaaabbbabbabbaaaababaaabaaaaaaababbaaaaaabbaaabbabbbaaaaabaabbbaaaaabaaaababbaaabaaaabaababaaabbbaabbaaaabaabbbbbababaababbbbbbbbbabbabbbaaaaaaaabbbbbbababbbabaabbbba"],"expected":2989},
+  {"args":["zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"],"expected":500500},
+  {"args":["pbdsvnkayntepyhrwoslzgukafwcglnihfliqgnzljezpqisxctcxszmquvgwczmjiangriqytcoiirghtmicuvwctfjqvxpeaggjaooqqwkezqlvltnxyifhzpycmlgnbmsxfuljjyzmprvitecosdkmhimwiemrwzmzftrtwmmxfehepglfppdvrgxgxaoadrfapfintfjaeslwlnjkhhmuibxdmwratraxaanwhlquttmosctwfqpdwgvxqhsztmchtkaxzzrckujkfpbjdsqfhwhibvhnenhbkjbjnutmkcbghncgllmxigfyonxkrffbgzivvddhmfulamfdviwrvxjziiggtbuyiarzjynhrjcnzxvcxwehdxbllvsmqwxrtbqznfnaequoykzmasygmjoadczggrhgmzszghmnixnkyvposeloofzvxsomkdelqthhqbaxwasfwhhlyigmoerwmivpgegamivwnvmtsfqppifeshxukhwvckckfdewyzcnmbcretxjonhcvmxrefvtzmdudmrcdupgekvxpcprrksziqidqvsythqorddeebyatblskfmcfeltqadhsvihcsgbmmktebjwxprsvhzijljrvxrpgvfmurhugwvmzpnqackudkycsnfpciupepfrxbqzdquiamwckyunytwurlfvevnekaucbuhcucskuoxuznvpvobpvumnzehxgsombucequaszmzespcskyxszxrenhwevhybcoeuvwvnncyqiirzpgmpazzasjkmyvzuwcbkgaltyprenehfinrzuniwczruisxolnqpvtdvupsyvpwrhqzsglwzasujaaqksxyljlqxwlpmhzxsnhofqdqsqyvaxpcrvwrwjqipdzbdyiccldrbssbixjuughtgrhnabwimgevmhtxsfbgeiifeepiiaqkdpotmcgxpboszlgvmqipxyjoucqavwphemttxsfdtwlj"],"expected":1077}
+ ]
+}

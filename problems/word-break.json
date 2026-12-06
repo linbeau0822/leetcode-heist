@@ -1,0 +1,46 @@
+{
+ "id": "word-break",
+ "title": "Word Break",
+ "difficulty": "Medium",
+ "topic": "1-D Dynamic Programming",
+ "description": "Can `s` be split into a sequence of one or more words from `wordDict`? Words may be reused.",
+ "constraints": [
+  "1 <= s.length <= 300",
+  "1 <= wordDict.length <= 1000",
+  "1 <= wordDict[i].length <= 20",
+  "All words are distinct lowercase strings"
+ ],
+ "hints": [
+  "ok[i] = true if some ok[j] is true and s[j:i] is a word.",
+  "Only look back as far as the longest word."
+ ],
+ "function": {
+  "name": "wordBreak",
+  "params": [
+   {
+    "name": "s",
+    "type": "string"
+   },
+   {
+    "name": "wordDict",
+    "type": "List<string>"
+   }
+  ],
+  "returns": "bool"
+ },
+ "leetcode": "word-break",
+ "examples": 3,
+ "order": 51,
+ "tests": [
+  {"args":["leetcode",["leet","code"]],"expected":true},
+  {"args":["applepenapple",["apple","pen"]],"expected":true},
+  {"args":["catsandog",["cats","dog","sand","and","cat"]],"expected":false},
+  {"args":["a",["b"]],"expected":false},
+  {"args":["aaaaaaa",["aaaa","aaa"]],"expected":true},
+  {"args":["cars",["car","ca","rs"]],"expected":true},
+  {"args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",["a","aa","aaa","aaaa","aaaaa","aaaaaa"]],"expected":false},
+  {"args":["babbbbbababbbabaaabbababbbbbbbaabbaabbbbbababbbaba",["a","bbbb","abbaa","abab","babb","bbbaba","ba","bb","ab","aabb"]],"expected":true},
+  {"args":["abababbaabbbaabaabbbbbabbbbbbbbabbbabaaababbabaaaaabbaababbabbbbaaabaaaaabbaaaaaababbbabbababbbbabbaaaabbaaaabbababbbbabbabaaababbaabaabababbabbaabaaaaaababbabbabbababbabbaabbabbabbaabaaaaabbabbabaaaabbaaabaabaaababbabbaababbabbabbaabbaaababbbbaabbbaaaababbaababbababbaaaaaababaaaabaabbaabbbaaabbbaba",["a","aaaba","ababb","babba","bbb","aaa","baa","aaaabb","abbaab","ba","bb","bbab","bbabb","bbaa","aaaa","aabaab","aab","aa","b","abba","aba","abb"]],"expected":true},
+  {"args":["aabbbaaaaabbbbabababbbaaaaabaabaaabbbabaababbabbababaaabaaaabaabbbabbbabbbbaaabbabbaabbbababbabbbbaabaaababbbabaaabbbababbbaababababaaaabbbaababaaababaaabaabbbabaabaabaaababababaabbaaaabaabbbaaaaaabbbbbbbaaabababbbaabaaaaabbabaaaabaabbbbaaaabaabbababbabaaabaaabaaaaababbbbaaaabbaaaababbabbaaaaabbbbac",["a","babaa","abbaaa","aaa","ba","abbbb","bb","bbba","bbbb","aaaa","bbbaaa","aab","bbaba","aa","aabbb","b","ab","abb","bbaaab"]],"expected":false}
+ ]
+}

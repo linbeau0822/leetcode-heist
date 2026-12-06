@@ -18,7 +18,8 @@ import subprocess
 import tempfile
 import time
 
-from langs import LANGS
+from langs import JS_NODE, LANGS, PY_NODE, _out_pos, _uses
+import runner as _runner
 from runner import _env, _big_stack
 from typesys import FnSpec
 
@@ -97,6 +98,7 @@ def __conv(x):
     if isinstance(x, TreeNode): return __sert(x)
     if isinstance(x, (list, tuple)): return [__conv(y) for y in x]
     return x
+%EXTRA%
 
 class __Limit(BaseException):
     pass
@@ -146,11 +148,11 @@ except SyntaxError as __e:
 if __code is not None:
     try:
         exec(__code, globals())
-        __args = [%ARGS%]
+        __a = %ARGS%
         sys.stdout = __out
         sys.settrace(__trace)
         try:
-            __r = Solution().%NAME%(*__args)
+            __r = %CALL%
         finally:
             sys.settrace(None)
             sys.stdout = sys.__stdout__
@@ -176,11 +178,13 @@ with open('trace.json', 'w') as __f:
 
 def _python(fn, code, args):
     lang = LANGS["python"]
-    rt = fn.result_type
-    ser = "__serl(__r)" if rt == ("node", "ListNode") else "__sert(__r)" if rt == ("node", "TreeNode") else "__conv(__r)"
-    outarg = "        __r = __args[%d]\n" % fn.out_arg if fn.out_arg is not None else ""
-    src = (PY_DEBUG.replace("%MAX%", str(MAX_STEPS)).replace("%NAME%", fn.name).replace("%SER%", ser).replace("%OUTARG%", outarg)
-           .replace("%ARGS%", ", ".join(lang.lit(t, v) for (_, t, _), v in zip(fn.params, args))))
+    a, call, ser = lang.setup_call(fn, args)
+    op = _out_pos(fn)
+    outarg = "        __r = __a[%d]\n" % op if op is not None else ""
+    head, rest = PY_DEBUG.split("\nimport json as __j", 1)
+    src = head + "\n" + (PY_NODE if _uses(fn, "Node") else "") + "import json as __j" + rest
+    src = (src.replace("%MAX%", str(MAX_STEPS)).replace("%CALL%", call).replace("%SER%", ser).replace("%OUTARG%", outarg)
+           .replace("%ARGS%", a).replace("%EXTRA%", lang.extra(fn)))
     return {"main.py": src, "solution.py": code}, ["python3", "main.py"]
 
 
@@ -256,6 +260,7 @@ function __conv(x) {
   if (Array.isArray(x) || ArrayBuffer.isView(x)) return Array.from(x, __conv);
   return x;
 }
+%EXTRA%
 function __mkl(a) { let h = null; for (let i = a.length - 1; i >= 0; i--) h = new ListNode(a[i], h); return h; }
 function __mkt(a) {
   if (!a.length) return null;
@@ -268,8 +273,8 @@ function __mkt(a) {
   return root;
 }
 function __run() {
-  const __a = [%ARGS%];
-  let __r = %NAME%(...__a);
+  const __a = %ARGS%;
+  let __r = %CALL%;
 %OUTARG%  return %SER%;
 }
 try { __res.got = JSON.parse(JSON.stringify(__run()) ?? 'null'); }
@@ -280,12 +285,13 @@ __finish();
 
 def _javascript(fn, code, args):
     lang = LANGS["javascript"]
-    rt = fn.result_type
-    ser = "__serl(__r)" if rt == ("node", "ListNode") else "__sert(__r)" if rt == ("node", "TreeNode") else "__conv(__r)"
-    outarg = "  __r = __a[%d];\n" % fn.out_arg if fn.out_arg is not None else ""
-    main = (JS_MAIN.replace("%NAME%", fn.name).replace("%SER%", ser).replace("%OUTARG%", outarg)
-            .replace("%ARGS%", ", ".join(lang.lit(t, v) for (_, t, _), v in zip(fn.params, args))))
-    return {"main.js": main, "prelude.js": JS_PRELUDE, "solution.js": code}
+    a, call, ser = lang.setup_call(fn, args)
+    op = _out_pos(fn)
+    outarg = "  __r = __a[%d];\n" % op if op is not None else ""
+    main = (JS_MAIN.replace("%CALL%", call).replace("%SER%", ser).replace("%OUTARG%", outarg)
+            .replace("%ARGS%", a).replace("%EXTRA%", lang.extra(fn)))
+    prelude = JS_PRELUDE + (JS_NODE if _uses(fn, "Node") else "")
+    return {"main.js": main, "prelude.js": prelude, "solution.js": code}
 
 
 class WebSocket:
@@ -585,6 +591,11 @@ def debug(problem, lang_id, code, args, expected=None, has_expected=False):
             out["got"] = result["got"]
         if has_expected:
             out["expected"] = expected
+            if "got" in out and not out.get("error"):
+                try:
+                    out["pass"] = bool(_runner.grade(problem, args, expected, out["got"]))
+                except Exception:
+                    pass
         return out
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

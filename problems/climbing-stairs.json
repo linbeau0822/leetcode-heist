@@ -2,7 +2,7 @@
  "id": "climbing-stairs",
  "title": "Climbing Stairs",
  "difficulty": "Easy",
- "topic": "Dynamic Programming",
+ "topic": "1-D Dynamic Programming",
  "description": "A staircase has `n` steps. Each move climbs either 1 or 2 steps.\n\nHow many different sequences of moves get you exactly to the top?",
  "constraints": [
   "1 <= n <= 45"
@@ -21,68 +21,19 @@
   ],
   "returns": "int"
  },
+ "leetcode": "climbing-stairs",
  "examples": 2,
- "order": 8,
+ "order": 43,
  "tests": [
-  {
-   "args": [
-    2
-   ],
-   "expected": 2
-  },
-  {
-   "args": [
-    3
-   ],
-   "expected": 3
-  },
-  {
-   "args": [
-    1
-   ],
-   "expected": 1
-  },
-  {
-   "args": [
-    4
-   ],
-   "expected": 5
-  },
-  {
-   "args": [
-    5
-   ],
-   "expected": 8
-  },
-  {
-   "args": [
-    10
-   ],
-   "expected": 89
-  },
-  {
-   "args": [
-    20
-   ],
-   "expected": 10946
-  },
-  {
-   "args": [
-    35
-   ],
-   "expected": 14930352
-  },
-  {
-   "args": [
-    44
-   ],
-   "expected": 1134903170
-  },
-  {
-   "args": [
-    45
-   ],
-   "expected": 1836311903
-  }
+  {"args":[2],"expected":2},
+  {"args":[3],"expected":3},
+  {"args":[1],"expected":1},
+  {"args":[4],"expected":5},
+  {"args":[5],"expected":8},
+  {"args":[10],"expected":89},
+  {"args":[20],"expected":10946},
+  {"args":[35],"expected":14930352},
+  {"args":[44],"expected":1134903170},
+  {"args":[45],"expected":1836311903}
  ]
 }

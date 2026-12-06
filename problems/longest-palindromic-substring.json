@@ -1,0 +1,41 @@
+{
+ "id": "longest-palindromic-substring",
+ "title": "Longest Palindromic Substring",
+ "difficulty": "Medium",
+ "topic": "1-D Dynamic Programming",
+ "description": "Return the longest contiguous substring of `s` that reads the same forwards and backwards. If several tie, any one of them is accepted.",
+ "constraints": [
+  "1 <= s.length <= 1000",
+  "s contains digits and English letters"
+ ],
+ "hints": [
+  "Every palindrome has a center: a character, or the gap between two characters.",
+  "Expand outwards from all 2n - 1 centers."
+ ],
+ "function": {
+  "name": "longestPalindrome",
+  "params": [
+   {
+    "name": "s",
+    "type": "string"
+   }
+  ],
+  "returns": "string"
+ },
+ "checker": "longest_palindrome",
+ "leetcode": "longest-palindromic-substring",
+ "examples": 2,
+ "order": 46,
+ "tests": [
+  {"args":["babad"],"expected":"bab"},
+  {"args":["cbbd"],"expected":"bb"},
+  {"args":["a"],"expected":"a"},
+  {"args":["ac"],"expected":"a"},
+  {"args":["aaaa"],"expected":"aaaa"},
+  {"args":["abacdfgdcaba"],"expected":"aba"},
+  {"args":["forgeeksskeegfor"],"expected":"geeksskeeg"},
+  {"args":["abbaaabbbbaabbabbabbbbabbabaaabbabbaabbbbbaabbabbabbbababbaaabaabbbaabbbabbbbbbaabaaabaabbaaaaaabaabaabaabaaaaaabaabbbbababbbbaaabbaaabaabbababbbaabaaaaababaabbaaaabbbbaaabaabbaaabbabbaabaabbbabaabbabaabaabbbbababbbabbaabbaabbbbabbabaaabaaabbaababaabaaaabbbbabababaaabababbaabababbaabbaabaaabbaabbabbbbbbbaabaaaaaaabbaaabbbaaabaaabbabbaaaabbbababababaabbbbaaabaabbbbaaaaaabaabbbbabbbbbaaabbabaababbaaaababbababaaaabbbababbaaaaaaaabaaabaabbabababaaaabbbbbaaabbbaabaabaaaaaababaaabbabaaaabaabaababbbabaaaabbbbbaabaabbbaabaaabababaaabbaaabababababbbbababbbbbbabbbaaaaabbaabaabaabaabaaaabbbbbbbbbaabababaabaaaabaaaabaabbabbabbaaabaabaaabbabbabbbabbbaaaaabbabbaababaaaabbbaaabbaababaabaaaababaaaabaaaababbbbaabaabbababbbabaabaaabbaabbbbabbbababbbaaababaaaaaaaabaaaaaabaabbbababbbbbaaabbbabbbabbabbbaaaaabababababbabbbbbabbababbabaaaaaabbaaaabbaaaabbbaaaaabaabbaaababbaabbbbbbbabaabababaabbaabbbbaaaaabababababbbabbaababbabbaaaabbaabbbbaabbabaaaaaabbbabbbbaaaaabaabaabbaaaababbabaaaababbabbbaabaaaabbaaabba"],"expected":"bbabbabbaaabaabaaabbabbabb"},
+  {"args":["d5tnn1gi4vxmv34nc15kbe1l8cnw223138dr9gumnpgbwwdmrb2f4pbc74rz46qv9po6gzlx1b7e0j3fddzi2kjih9kgx0wxr0pu7eziectm8lhvy0secqoiklraqfhmfj4tz64jj9u2t0m2kj742ky58zteuv4dx0zdi3jz404fsoxtopmndevvfwoohiplg0zavmpnvqbj9vc68yhm65g75puo7bi71f708kjftadav2gmri5ve1a9kwxdhc77tw8dl074ezyh3czn5784q4jx2twf1a5y2tpl7mqs9lyg9cphgv8dg7xi3hfh14pf6gwxxkhuqxof8534ibf91rxrnwobnfqjz5slx8g7t68h4ea8x5n7f7uqqpxrbfgp1ngfwqkyl7siexci180xd11cufkxkta9q1kfad625wgbjg4c77j7679cgz494n6w81q3jojm0syxjdl91396v6vwc1xztywidhb9gl7w92q3z3vi0hibbschv167c7ai2w78ugd49ge3wdiy4hg99bd56qlv5etx8kcbykh4mo9bm3pkxqoz0qf586qr0nqjm3uw2y6uy6msnxjr1d2o6vq82j0eqvzee4qdbwchccsrqivju3k9qfmrkjh7mbs0yi10jl6rfrt24k8gvhjiyo4hrwf9bricdwecaftqj5aarlcdshulkzsl0hj7n7eahyf9n5xhn05ckdglayqpuwez4zu5u9yargr1behchmqjktg3g9qlolmdvmadkridaivry7zb4lmnwl07pl6fb4vznbeafpchl5cpbkydw1h0le3z5kt9c0s7llzd163cxiuw020esjvdnwhue1fr1vxegvihunfwt6zwf1p2n7au5fa3hgmpflmkvcia6c29a3ao9ju010sv2e52glvrk2bin9xzd5te70rvt4txlpx6i7c56lg8a1lkyc55muqv4rwmo4cilpjbh4bvjpjkqxig2rouk92b7tayuzu7"],"expected":"313"},
+  {"args":["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],"expected":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+ ]
+}

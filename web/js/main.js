@@ -43,7 +43,7 @@ const App = {
     await this.refresh();
     $('#login').classList.add('hidden');
     $('#hud').classList.remove('hidden');
-    this.world = buildWorld(this.meta.problems);
+    this.world = buildWorld(this.cityProblems());
     this.game = new Game($('#game'), $('#minimap'), this.world, this.hooks());
     const s = this.state.player.state;
     if (s.pos && !this.game.blocked(s.pos.x, s.pos.y, 11)) { this.game.player.x = s.pos.x; this.game.player.y = s.pos.y; this.game.cam.x = s.pos.x; this.game.cam.y = s.pos.y; }
@@ -93,6 +93,8 @@ const App = {
     st.prefs ||= {};
   },
   problem(id) { return this.meta.problems.find(p => p.id === id); },
+  // Problems that get a building: everything except retired Hards you haven't cracked
+  cityProblems() { return this.meta.problems.filter(p => !p.hideUnlessSolved || this.state?.solved[p.id]); },
   langName(id) { return this.meta.languages.find(l => l.id === id)?.name || id; },
   prefs() { return this.state.player.state.prefs; },
   setPref(k, v) { this.state.player.state.prefs[k] = v; this.saveState(); },
@@ -195,7 +197,7 @@ const App = {
     $('#hud-heat').innerHTML = '<b>' + '★'.repeat(p.heat) + '</b>' + '☆'.repeat(5 - p.heat);
     const d = this.state.daily && this.problem(this.state.daily);
     $('#hud-daily').textContent = d ? `★ Daily contract: ${d.title}${this.state.solved[d.id] ? ' ✓' : ' (x2 pay)'}` : '';
-    const total = this.meta.problems.length, solved = Object.keys(this.state.solved).length;
+    const total = this.cityProblems().length, solved = Object.keys(this.state.solved).length;
     $('#hud-progress').textContent = `${solved}/${total} vaults cracked`;
   },
   gpsLoop() {
@@ -219,6 +221,7 @@ const App = {
   // ------------------------------------------------------------ results
   async afterSubmit(res, problem) {
     const rw = res.reward, oldHeat = this.state.player.heat;
+    if (res.leetcode === 'queued') this.watchLeetCode(problem);
     await this.refresh();
     this.updateHUD();
     this.mission.renderStash();
@@ -307,26 +310,108 @@ const App = {
     });
   },
 
+  // ------------------------------------------------------------ LeetCode sync
+  async loadLeetCode() {
+    try { this.lc = await api.get(`/api/player/${this.pid}/leetcode`); } catch (_) { this.lc = this.lc || { linked: false, sync: {} }; }
+    return this.lc;
+  },
+  // After a crack: wait for LeetCode's verdict and say what it was
+  async watchLeetCode(problem) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < 5 * 60 * 1000) {
+      await new Promise(r => setTimeout(r, 3000));
+      const st = (await this.loadLeetCode()).sync[problem.id];
+      if (!st || st.status === 'queued' || st.status === 'submitting') continue;
+      if (st.status === 'accepted') this.toast(`LeetCode: ${problem.title} accepted (${st.message.replace(/^Accepted · /, '')})`, 'good', 4500);
+      else if (st.status === 'skipped') this.toast(`LeetCode: skipped ${problem.title}. ${st.message}`, '', 4500);
+      else this.toast(`LeetCode didn't take ${problem.title}: ${st.message.split('\n')[0]}`, 'bad', 6000);
+      if (this.overlays.includes('safehouse')) this.openSafehouse();
+      return;
+    }
+  },
+  lcBadge(id) {
+    const st = this.lc?.sync?.[id];
+    if (!st) return '';
+    const label = { accepted: 'LC ✓', rejected: 'LC ✗', error: 'LC !', queued: 'LC …', submitting: 'LC …', skipped: 'LC –' }[st.status] || 'LC';
+    return `<span class="lc-badge lc-${st.status}" title="${esc(st.message || st.status)}">${label}</span>`;
+  },
+  async renderLeetCode() {
+    const box = $('#safe-lc'), lc = await this.loadLeetCode();
+    const backlog = Object.keys(this.state.solved).filter(id => !['accepted', 'queued', 'submitting', 'skipped'].includes(lc.sync[id]?.status)).length;
+    if (!lc.linked) {
+      box.innerHTML = `<span class="lc-title">LeetCode</span><span class="muted">Link your account and every vault you crack is submitted to leetcode.com too.</span>
+        <input id="lc-session" placeholder="LEETCODE_SESSION cookie" autocomplete="off" spellcheck="false">
+        <input id="lc-csrf" placeholder="csrftoken cookie" autocomplete="off" spellcheck="false">
+        <button class="btn small" id="lc-link">Link</button>
+        <details><summary>Where do I find these?</summary>Log in on leetcode.com in your browser, open DevTools (F12) →
+        <b>Application</b> (Chrome/Edge) or <b>Storage</b> (Firefox) → <b>Cookies</b> → https://leetcode.com, and copy the values of
+        <b>LEETCODE_SESSION</b> and <b>csrftoken</b>. They stay on this computer (in the game's database) and only go to leetcode.com.
+        The session lasts a few weeks; when it expires the game asks you to paste it again.</details><div class="err" id="lc-err"></div>`;
+      $('#lc-link').onclick = async () => {
+        $('#lc-err').textContent = 'Checking with LeetCode...';
+        try {
+          this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'link', session: $('#lc-session').value, csrf: $('#lc-csrf').value });
+          this.toast(`Linked to LeetCode as ${this.lc.username}`, 'good');
+          this.openSafehouse();
+        } catch (e) { $('#lc-err').textContent = e.message; }
+      };
+      return;
+    }
+    const n = (k) => Object.values(lc.sync).filter(x => x.status === k).length;
+    const pending = n('queued') + n('submitting');
+    box.innerHTML = `<span class="lc-title">LeetCode</span>
+      <span>Linked as <b>${esc(lc.username || '?')}</b>${lc.premium ? ' (Premium)' : ''}</span>
+      ${lc.expired ? '<span class="lc-error">Session expired: unlink and paste fresh cookies.</span>' : ''}
+      <span class="lc-accepted">${n('accepted')} synced</span>${pending ? `<span class="lc-queued">${pending} in line</span>` : ''}
+      ${n('rejected') + n('error') ? `<span class="lc-error">${n('rejected') + n('error')} failed</span>` : ''}
+      <button class="btn small" id="lc-sync" ${backlog && !lc.expired ? '' : 'disabled'}>Sync ${backlog} cracked vault${backlog === 1 ? '' : 's'}</button>
+      <label class="tog"><input type="checkbox" id="lc-auto" ${lc.auto ? 'checked' : ''}> auto-sync new cracks</label>
+      <button class="btn small ghost" id="lc-unlink">Unlink</button>`;
+    $('#lc-sync').onclick = async () => {
+      this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'sync' });
+      this.toast(`Sending ${backlog} solution${backlog === 1 ? '' : 's'} to LeetCode, one every few seconds.`, 'good');
+      this.openSafehouse();
+      this.pollLeetCodeQueue();
+    };
+    $('#lc-auto').onchange = async (e) => { this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'auto', on: e.target.checked }); };
+    $('#lc-unlink').onclick = async () => { this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'unlink' }); this.openSafehouse(); };
+    if (pending) this.pollLeetCodeQueue();
+  },
+  pollLeetCodeQueue() {
+    if (this.lcPoll) return;
+    this.lcPoll = setInterval(async () => {
+      const lc = await this.loadLeetCode();
+      const busy = Object.values(lc.sync).some(x => x.status === 'queued' || x.status === 'submitting');
+      if (this.overlays.includes('safehouse')) this.openSafehouse(true);
+      if (!busy) { clearInterval(this.lcPoll); this.lcPoll = null; }
+    }, 4000);
+  },
+
   // ------------------------------------------------------------ safehouse
-  openSafehouse() {
-    this.openOverlay('safehouse');
+  openSafehouse(keepSelection) {
+    if (!this.overlays.includes('safehouse')) this.openOverlay('safehouse');
+    this.renderLeetCode().then(() => this.renderSafeList(keepSelection));
     const p = this.state.player, solved = this.state.solved;
     const langs = new Set(); Object.values(solved).forEach(s => Object.keys(s.langs).forEach(l => langs.add(l)));
     const byDiff = { Easy: 0, Medium: 0, Hard: 0 };
     Object.keys(solved).forEach(id => { const pr = this.problem(id); if (pr) byDiff[pr.difficulty]++; });
     const stat = (v, k) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`;
     $('#safe-stats').innerHTML = stat(`LV ${p.level}`, p.title) + stat('$' + money(p.cash), 'cash') +
-      stat(`${Object.keys(solved).length}/${this.meta.problems.length}`, 'vaults cracked') +
+      stat(`${Object.keys(solved).length}/${this.cityProblems().length}`, 'vaults cracked') +
       stat(`${byDiff.Easy} / ${byDiff.Medium} / ${byDiff.Hard}`, 'easy / med / hard') +
       stat(`${icon('fire', 4)}${p.streak}`, 'day streak') + stat(p.total_heists, 'paid heists') + stat(langs.size, 'languages used');
+  },
+  renderSafeList(keepSelection) {
+    const solved = this.state.solved;
     const list = $('#safe-list');
     const ids = Object.keys(solved).sort((a, b) => (solved[b].last_at || 0) - (solved[a].last_at || 0));
     list.innerHTML = ids.length ? ids.map(id => {
       const pr = this.problem(id) || { title: id, difficulty: 'Medium' };
       return `<div class="job" data-id="${id}"><span class="st" style="color:${solved[id].rematch ? P.pink : P.green}">${solved[id].rematch ? '↻' : '✓'}</span>` +
-        `<span class="nm">${esc(pr.title)}</span><span class="diff ${pr.difficulty}">${pr.difficulty[0]}</span></div>`;
+        `<span class="nm">${esc(pr.title)}${this.lcBadge(id)}</span><span class="diff ${pr.difficulty}">${pr.difficulty[0]}</span></div>`;
     }).join('') : '<p class="muted" style="padding:10px">No loot yet. Go crack something.</p>';
     list.querySelectorAll('.job').forEach(el => el.onclick = () => this.showLoot(el.dataset.id));
+    if (keepSelection && this.lootId && solved[this.lootId]) return this.showLoot(this.lootId, this.lootLang);
     $('#safe-title').textContent = 'Pick a heist on the left to see your solution.';
     this.safeEditor.setValue('', 'python');
     if (ids[0]) this.showLoot(ids[0]);
@@ -335,11 +420,24 @@ const App = {
     const s = this.state.solved[id];
     const langs = Object.keys(s.langs);
     lang = lang || langs[0];
+    this.lootId = id; this.lootLang = lang;
     const v = s.langs[lang];
     const pr = this.problem(id);
     $('#safe-title').innerHTML = `<b>${esc(pr?.title || id)}</b> ` + langs.map(l => `<span class="langchip ${l === lang ? 'on' : ''}" data-l="${l}">${esc(this.langName(l))}</span>`).join('') +
       `<span class="muted" style="margin-left:auto;font-size:12px">${new Date(v.at * 1000).toLocaleDateString()}${s.rematch ? ' · rematch ready' : ''}</span>`;
     $('#safe-title').querySelectorAll('.langchip').forEach(c => c.onclick = () => this.showLoot(id, c.dataset.l));
+    const st = this.lc?.sync?.[id];
+    if (this.lc?.linked || st) {
+      const txt = !st ? 'Not on LeetCode yet.' : { accepted: 'On LeetCode: ', rejected: 'LeetCode rejected it: ', error: 'Sync failed: ',
+        queued: 'Waiting to go to LeetCode', submitting: 'LeetCode is judging it...', skipped: 'Skipped: ' }[st.status] + (['queued', 'submitting'].includes(st.status) ? '' : st.message);
+      const again = this.lc?.linked && !this.lc.expired && (!st || ['rejected', 'error'].includes(st.status));
+      $('#safe-title').insertAdjacentHTML('beforeend', `<div class="lc-line ${st ? 'lc-' + st.status : 'muted'}" style="flex-basis:100%">${esc(txt)}` +
+        (st ? ` <span class="muted">(${esc(this.langName(st.lang))})</span>` : '') + (again ? ' <button class="btn small" id="lc-one">Send to LeetCode</button>' : '') + '</div>');
+      if (again) $('#lc-one').onclick = async () => {
+        this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'sync', problem: id });
+        this.showLoot(id, lang); this.pollLeetCodeQueue();
+      };
+    }
     this.safeEditor.setValue(v.code, lang);
     document.querySelectorAll('#safe-list .job').forEach(el => el.classList.toggle('target', el.dataset.id === id));
   },

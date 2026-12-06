@@ -1,0 +1,42 @@
+{
+ "id": "decode-ways",
+ "title": "Decode Ways",
+ "difficulty": "Medium",
+ "topic": "1-D Dynamic Programming",
+ "description": "Letters were encoded as numbers: `A` \u2192 `1`, `B` \u2192 `2`, \u2026, `Z` \u2192 `26`. Given the digit string `s`, count the ways to split it back into letters. A piece can't have a leading zero (`06` is invalid). The answer fits in a 32-bit integer.",
+ "constraints": [
+  "1 <= s.length <= 100",
+  "s contains only digits"
+ ],
+ "hints": [
+  "ways(i) = ways(i-1) if s[i] isn't '0', plus ways(i-2) if s[i-1..i] is between 10 and 26."
+ ],
+ "function": {
+  "name": "numDecodings",
+  "params": [
+   {
+    "name": "s",
+    "type": "string"
+   }
+  ],
+  "returns": "int"
+ },
+ "leetcode": "decode-ways",
+ "examples": 3,
+ "order": 48,
+ "tests": [
+  {"args":["12"],"expected":2},
+  {"args":["226"],"expected":3},
+  {"args":["06"],"expected":0},
+  {"args":["0"],"expected":0},
+  {"args":["10"],"expected":1},
+  {"args":["100"],"expected":0},
+  {"args":["27"],"expected":1},
+  {"args":["2101"],"expected":1},
+  {"args":["1123"],"expected":5},
+  {"args":["301"],"expected":0},
+  {"args":["32489862927448443977"],"expected":2},
+  {"args":["9499312221222663475171110126857111293454"],"expected":3300},
+  {"args":["111111111111111111111111111111111111111111111"],"expected":1836311903}
+ ]
+}

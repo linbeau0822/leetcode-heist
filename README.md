@@ -1,10 +1,10 @@
 # Heist City
 
-An 8-bit open-world game for practicing coding-interview problems. Every building in the city is a LeetCode-style problem. Walk in, solve it in the built-in editor, and get paid.
+An 8-bit open-world game for practicing coding-interview problems. Every building in the city is a LeetCode-style problem. Walk in, solve it in the built-in editor, and get paid. The city holds the Easy and Medium problems of the [NeetCode 75](https://neetcode.io/practice) (68 problems), laid out by topic in NeetCode's study order.
 
 ## Purpose
 
-Grinding problems gets boring, so this turns practice into a game. Cash, levels, daily streaks and unlockable cars give you a reason to come back every day. Rematch bonuses bring you back to old problems so you retain them. Every accepted solution is saved, so you can review your work later. Everything runs locally, and no external sites are needed.
+Grinding problems gets boring, so this turns practice into a game. Cash, levels, daily streaks and unlockable cars give you a reason to come back every day. Rematch bonuses bring you back to old problems so you retain them. Every accepted solution is saved, so you can review your work later. Everything runs locally. Linking your LeetCode account is optional; it mirrors your solves to leetcode.com.
 
 ## Getting started
 
@@ -28,6 +28,8 @@ Open **http://localhost:8080** and create a player. The first build takes a few 
 
 **Playing with friends:** they can clone the repo and run the same commands, or open `http://<your-ip>:8080` and create their own player on your server.
 
+**LeetCode sync (optional):** in the Safehouse (**J**), paste the `LEETCODE_SESSION` and `csrftoken` cookies from a logged-in leetcode.com tab (DevTools → Application → Cookies). After that, every vault you crack is submitted to LeetCode with the same code, and **Sync** sends the ones you cracked earlier. The cookies stay in the game's database on your machine. Premium-only problems are skipped without LeetCode Premium. When the cookie expires (every few weeks), paste a fresh one.
+
 **AI coach:** set `ANTHROPIC_API_KEY` in `.env` (Claude, default `claude-sonnet-5-5`), or point `HEIST_AI_BASE_URL` / `HEIST_AI_MODEL` at a local model such as Ollama. See `.env.example`.
 
 ## How to play
@@ -49,7 +51,7 @@ Open **http://localhost:8080** and create a player. The first build takes a few 
 | Esc | Close the current screen |
 
 **Rules**
-- **Districts are topics; buildings are problems.** Unsolved buildings are taped-off crime scenes, with more police for harder problems. Solve one and the case closes: the cops leave and it opens as a business. When a rematch is due, a detective comes back. Today's double-pay bounty has a $X2 poster.
+- **Districts are NeetCode topics; buildings are problems.** Unsolved buildings are taped-off crime scenes, with more police for harder problems. Solve one and the case closes: the cops leave and it opens as a business. When a rematch is due, a detective comes back. Today's double-pay bounty has a $X2 poster.
 - **Pay:** Easy $500 / 100 XP, Medium $1,200 / 250 XP, Hard $3,000 / 600 XP.
   - +25% if you didn't fail a submission first.
   - ×2 for the daily contract.
@@ -59,7 +61,7 @@ Open **http://localhost:8080** and create a player. The first build takes a few 
 - **Streak:** solve at least one problem per day.
 - **AI Coach tab:** reviews your code and latest test results automatically (bugs, complexity, next step) and answers follow-up questions. It gives hints, and only writes a full solution if you ask.
 
-**Languages:** Python, JavaScript, Java, Kotlin, C++, Go and Rust, using LeetCode-style starter code (`class Solution`, `ListNode`, `TreeNode`).
+**Languages:** Python, JavaScript, Java, Kotlin, C++, Go and Rust, with LeetCode's exact starter code and signatures (`class Solution`, design classes like `Trie`, `ListNode`, `TreeNode`, `Node`), so solutions paste straight into LeetCode and back.
 
 ## Adding problems
 

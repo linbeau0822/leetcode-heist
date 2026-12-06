@@ -1,0 +1,41 @@
+{
+ "id": "number-of-1-bits",
+ "title": "Number of 1 Bits",
+ "difficulty": "Easy",
+ "topic": "Bit Manipulation",
+ "description": "Return how many bits are set to `1` in the binary representation of the positive integer `n`.",
+ "constraints": [
+  "1 <= n <= 2^31 - 1"
+ ],
+ "hints": [
+  "n & (n - 1) clears the lowest set bit. Count how many times you can do that."
+ ],
+ "function": {
+  "name": "hammingWeight",
+  "params": [
+   {
+    "name": "n",
+    "type": "int"
+   }
+  ],
+  "returns": "int"
+ },
+ "leetcode": "number-of-1-bits",
+ "examples": 3,
+ "order": 65,
+ "tests": [
+  {"args":[11],"expected":3},
+  {"args":[128],"expected":1},
+  {"args":[2147483645],"expected":30},
+  {"args":[1],"expected":1},
+  {"args":[2],"expected":1},
+  {"args":[3],"expected":2},
+  {"args":[2147483647],"expected":31},
+  {"args":[1073741824],"expected":1},
+  {"args":[123456789],"expected":16},
+  {"args":[234599034],"expected":19},
+  {"args":[756848404],"expected":14},
+  {"args":[245430751],"expected":18},
+  {"args":[1871468721],"expected":16}
+ ]
+}

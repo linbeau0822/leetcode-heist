@@ -14,7 +14,14 @@ sys.path.insert(0, HERE)
 
 import runner  # noqa: E402
 from langs import LANGS  # noqa: E402
+from neetcode_solutions import BROKEN_NEW, MULTI, PY  # noqa: E402
 from reference_solutions import BROKEN, SOLUTIONS  # noqa: E402
+
+for _pid, _code in PY.items():
+    SOLUTIONS.setdefault(_pid, {})["python"] = _code
+for _pid, _sols in MULTI.items():
+    SOLUTIONS.setdefault(_pid, {}).update(_sols)
+BROKEN = BROKEN + BROKEN_NEW
 
 PROBLEMS = os.path.join(HERE, "..", "problems")
 
@@ -33,6 +40,8 @@ def main():
             print("SKIP  %-10s (not installed)" % l.id)
             continue
         for pid, sols in SOLUTIONS.items():
+            if l.id not in sols:
+                continue
             p = load(pid)
             # make sure starter code is generated without error too
             runner.starters(p)

@@ -81,6 +81,12 @@ class Store:
         CREATE TABLE IF NOT EXISTS drafts (
             player_id INTEGER, problem_id TEXT, lang TEXT, code TEXT, updated REAL,
             PRIMARY KEY (player_id, problem_id, lang));
+        CREATE TABLE IF NOT EXISTS leetcode_accounts (
+            player_id INTEGER PRIMARY KEY, session TEXT, csrf TEXT, username TEXT, premium INTEGER,
+            auto INTEGER NOT NULL DEFAULT 1, expired INTEGER NOT NULL DEFAULT 0, linked_at REAL);
+        CREATE TABLE IF NOT EXISTS lc_sync (
+            player_id INTEGER, problem_id TEXT, lang TEXT, status TEXT, message TEXT, submission_id TEXT, at REAL,
+            PRIMARY KEY (player_id, problem_id));
         """)
         self.db.commit()
 
@@ -138,6 +144,7 @@ class Store:
         """Same pick all day: chosen among problems not already solved before today."""
         done = {r[0] for r in self.db.execute(
             "SELECT DISTINCT problem_id FROM events WHERE player_id = ? AND kind = 'first' AND day < ?", (pid, today))}
+        problems = [p for p in problems if not p.get("hideUnlessSolved")]
         pool = [p["id"] for p in problems if p["id"] not in done] or [p["id"] for p in problems]
         if not pool:
             return None
@@ -193,6 +200,88 @@ class Store:
         with self.lock:
             self.db.execute("INSERT OR REPLACE INTO drafts VALUES (?, ?, ?, ?, ?)", (pid, problem_id, lang, code[:200000], time.time()))
             self.db.commit()
+
+    # ------------------------------------------------------------ LeetCode sync
+    def lc_link(self, pid, session, csrf, username, premium):
+        with self.lock:
+            self._player(pid)
+            self.db.execute("INSERT OR REPLACE INTO leetcode_accounts (player_id, session, csrf, username, premium, auto, expired, linked_at) "
+                            "VALUES (?, ?, ?, ?, ?, COALESCE((SELECT auto FROM leetcode_accounts WHERE player_id = ?), 1), 0, ?)",
+                            (pid, session, csrf, username, int(premium), pid, time.time()))
+            # anything that failed because of the old session can go again
+            self.db.execute("UPDATE lc_sync SET status = 'queued', message = 'Waiting to submit' "
+                            "WHERE player_id = ? AND status = 'error'", (pid,))
+            self.db.commit()
+
+    def lc_unlink(self, pid):
+        with self.lock:
+            self.db.execute("DELETE FROM leetcode_accounts WHERE player_id = ?", (pid,))
+            self.db.execute("DELETE FROM lc_sync WHERE player_id = ? AND status IN ('queued', 'submitting')", (pid,))
+            self.db.commit()
+
+    def lc_set_auto(self, pid, on):
+        with self.lock:
+            self.db.execute("UPDATE leetcode_accounts SET auto = ? WHERE player_id = ?", (int(bool(on)), pid))
+            self.db.commit()
+
+    def lc_mark_expired(self, pid):
+        with self.lock:
+            self.db.execute("UPDATE leetcode_accounts SET expired = 1 WHERE player_id = ?", (pid,))
+            # stop hammering LeetCode with a dead session
+            self.db.execute("UPDATE lc_sync SET status = 'error', message = 'Waiting for you to link LeetCode again' "
+                            "WHERE player_id = ? AND status = 'queued'", (pid,))
+            self.db.commit()
+
+    def lc_account(self, pid):
+        """Includes the secret cookies: only for the sync worker, never send this to the browser."""
+        with self.lock:
+            r = self.db.execute("SELECT * FROM leetcode_accounts WHERE player_id = ?", (pid,)).fetchone()
+        return dict(r) if r else None
+
+    def lc_public(self, pid):
+        with self.lock:
+            r = self.db.execute("SELECT username, premium, auto, expired FROM leetcode_accounts WHERE player_id = ?", (pid,)).fetchone()
+            rows = self.db.execute("SELECT problem_id, lang, status, message, submission_id, at FROM lc_sync WHERE player_id = ?",
+                                   (pid,)).fetchall()
+        sync = {x["problem_id"]: {"lang": x["lang"], "status": x["status"], "message": x["message"], "at": x["at"],
+                                  "submission": x["submission_id"]} for x in rows}
+        if not r:
+            return {"linked": False, "sync": sync}
+        return {"linked": True, "username": r["username"], "premium": bool(r["premium"]), "auto": bool(r["auto"]),
+                "expired": bool(r["expired"]), "sync": sync}
+
+    def lc_set(self, pid, problem_id, lang, status, message="", submission_id=None):
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO lc_sync VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (pid, problem_id, lang, status, message, submission_id, time.time()))
+            self.db.commit()
+
+    def lc_next(self):
+        with self.lock:
+            r = self.db.execute("SELECT player_id, problem_id, lang FROM lc_sync WHERE status = 'queued' ORDER BY at LIMIT 1").fetchone()
+        return (r["player_id"], r["problem_id"], r["lang"]) if r else None
+
+    def lc_requeue_stuck(self):
+        """After a restart, anything that was mid-submit goes back in the queue."""
+        with self.lock:
+            self.db.execute("UPDATE lc_sync SET status = 'queued' WHERE status = 'submitting'")
+            self.db.commit()
+
+    def lc_code(self, pid, problem_id, lang):
+        with self.lock:
+            r = self.db.execute("SELECT code FROM solutions WHERE player_id = ? AND problem_id = ? AND lang = ?",
+                                (pid, problem_id, lang)).fetchone()
+        return r["code"] if r else None
+
+    def lc_backlog(self, pid):
+        """(problem_id, lang) of every cracked vault not yet accepted on LeetCode, newest solution's language."""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT s.problem_id, s.lang FROM solutions s WHERE s.player_id = ? AND s.solved_at = "
+                "(SELECT MAX(solved_at) FROM solutions t WHERE t.player_id = s.player_id AND t.problem_id = s.problem_id) "
+                "AND s.problem_id NOT IN (SELECT problem_id FROM lc_sync WHERE player_id = ? "
+                "AND status IN ('accepted', 'queued', 'submitting', 'skipped'))", (pid, pid)).fetchall()
+        return [(r["problem_id"], r["lang"]) for r in rows]
 
     def buy(self, pid, item_id):
         item = SHOP_BY_ID.get(item_id)

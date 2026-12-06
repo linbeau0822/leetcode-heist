@@ -1,0 +1,45 @@
+{
+ "id": "remove-nth-node-from-end-of-list",
+ "title": "Remove Nth Node From End of List",
+ "difficulty": "Medium",
+ "topic": "Linked List",
+ "description": "Delete the `n`-th node counting from the end of the list (`n = 1` is the last node) and return the head. Try a single pass.",
+ "constraints": [
+  "1 <= number of nodes <= 30",
+  "0 <= Node.val <= 100",
+  "1 <= n <= number of nodes"
+ ],
+ "hints": [
+  "Move a lead pointer n steps ahead, then advance both until the lead hits the end.",
+  "A dummy head handles deleting the first node."
+ ],
+ "function": {
+  "name": "removeNthFromEnd",
+  "params": [
+   {
+    "name": "head",
+    "type": "ListNode"
+   },
+   {
+    "name": "n",
+    "type": "int"
+   }
+  ],
+  "returns": "ListNode"
+ },
+ "leetcode": "remove-nth-node-from-end-of-list",
+ "examples": 3,
+ "order": 22,
+ "tests": [
+  {"args":[[1,2,3,4,5],2],"expected":[1,2,3,5]},
+  {"args":[[1],1],"expected":[]},
+  {"args":[[1,2],1],"expected":[1]},
+  {"args":[[1,2],2],"expected":[2]},
+  {"args":[[1,2,3],3],"expected":[2,3]},
+  {"args":[[1,2,3],1],"expected":[1,2]},
+  {"args":[[34,86,53,37,28,1,44,7,9],8],"expected":[34,53,37,28,1,44,7,9]},
+  {"args":[[50,21,94,41,55,82,74,72],6],"expected":[50,21,41,55,82,74,72]},
+  {"args":[[98,19,4,84,77,55,55,67,90,1,35,18,37,48,51,91,16,11],10],"expected":[98,19,4,84,77,55,55,67,1,35,18,37,48,51,91,16,11]},
+  {"args":[[46,90,100,19,57,21,21,70,18,66,10,66,8,74,50,98,81,31,63,56,47,68,59,48,12,58,73],14],"expected":[46,90,100,19,57,21,21,70,18,66,10,66,8,50,98,81,31,63,56,47,68,59,48,12,58,73]}
+ ]
+}

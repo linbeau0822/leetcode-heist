@@ -72,10 +72,8 @@ def _clip(s, n):
 
 
 def build_context(problem, lang_name, code, results, solved_langs):
-    f = problem["function"]
-    sig = "%s(%s) -> %s" % (f["name"], ", ".join("%s: %s" % (p["name"], p["type"]) for p in f["params"]), f.get("returns", "void"))
-    if f.get("returns") == "void":
-        sig += " (modifies %s in place)" % f.get("outputArg")
+    from typesys import FnSpec
+    sig = FnSpec(problem["function"]).signature()
     ex = "\n".join("  input %s -> expected %s" % (json.dumps(t["args"]), json.dumps(t["expected"]))
                    for t in problem["tests"][:problem.get("examples", 2)])
     parts = [

@@ -5,7 +5,8 @@ import { P, dark } from './pixel.js';
 export const BLOCK = 384, ROAD = 128, SIDE = 32, CELL = BLOCK + ROAD;
 export const DIFF_COLOR = { Easy: P.green, Medium: P.orange, Hard: P.red };
 export const STATUS_COLOR = { cracked: P.silver, rematch: P.pink, daily: P.yellow };
-const DISTRICT_COLORS = [P.blue, P.pink, P.green, P.orange, P.lavender, P.red, P.yellow, P.tangerine, P.lime, P.apricot, P.salmon, P.cream];
+const DISTRICT_COLORS = [P.blue, P.pink, P.green, P.orange, P.lavender, P.red, P.yellow, P.tangerine, P.lime, P.apricot, P.salmon, P.cream,
+  P.jade, P.peach, P.crimson, P.silver];
 const FILLER_ROOFS = [[P.slate, P.silver], [P.plumgray, P.slate], [P.rust, P.brown], [P.teal, P.cobalt], [P.wine, P.mauve], [P.tan, P.peach]];
 
 export function hashStr(s) {
@@ -38,7 +39,7 @@ export function buildWorld(problems) {
   }));
   for (const d of districts) {
     const slots = Math.ceil(d.items.length * 1.4) + (d.hub ? 2 : 1);
-    d.w = Math.max(2, Math.ceil(Math.sqrt(slots)));
+    d.w = Math.max(3, Math.ceil(Math.sqrt(slots)));   // 3+ blocks wide so the map label fits
     d.h = Math.max(2, Math.ceil(slots / d.w));
   }
   const area = districts.reduce((s, d) => s + d.w * d.h, 0);

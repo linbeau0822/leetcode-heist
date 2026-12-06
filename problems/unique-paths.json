@@ -1,0 +1,43 @@
+{
+ "id": "unique-paths",
+ "title": "Unique Paths",
+ "difficulty": "Medium",
+ "topic": "2-D Dynamic Programming",
+ "description": "A robot starts in the top-left cell of an `m x n` grid and may only move right or down. How many different paths reach the bottom-right cell?",
+ "constraints": [
+  "1 <= m, n <= 100",
+  "The answer is at most 2 * 10^9"
+ ],
+ "hints": [
+  "paths(r, c) = paths(r-1, c) + paths(r, c-1)",
+  "One row of the table is enough. (There's also a closed-form combinatorics answer.)"
+ ],
+ "function": {
+  "name": "uniquePaths",
+  "params": [
+   {
+    "name": "m",
+    "type": "int"
+   },
+   {
+    "name": "n",
+    "type": "int"
+   }
+  ],
+  "returns": "int"
+ },
+ "leetcode": "unique-paths",
+ "examples": 2,
+ "order": 53,
+ "tests": [
+  {"args":[3,7],"expected":28},
+  {"args":[3,2],"expected":3},
+  {"args":[1,1],"expected":1},
+  {"args":[1,100],"expected":1},
+  {"args":[100,1],"expected":1},
+  {"args":[10,10],"expected":48620},
+  {"args":[23,12],"expected":193536720},
+  {"args":[17,17],"expected":601080390},
+  {"args":[51,9],"expected":1916797311}
+ ]
+}

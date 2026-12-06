@@ -91,9 +91,11 @@ export class Mission {
     this.renderStash();
     this.renderCustom();
     const sel = $('#m-lang');
-    sel.innerHTML = this.app.meta.languages.map(l => `<option value="${l.id}" ${l.available ? '' : 'disabled'}>${esc(l.name)}${l.available ? '' : ' (not installed)'}</option>`).join('');
+    const ok = (l) => l.available && this.p.starters[l.id] !== undefined;
+    sel.innerHTML = this.app.meta.languages.map(l => `<option value="${l.id}" ${ok(l) ? '' : 'disabled'}>${esc(l.name)}${
+      !l.available ? ' (not installed)' : ok(l) ? '' : ' (n/a for this one)'}</option>`).join('');
     const pref = this.app.prefs().lang;
-    const avail = this.app.meta.languages.filter(l => l.available).map(l => l.id);
+    const avail = this.app.meta.languages.filter(ok).map(l => l.id);
     this.lang = avail.includes(pref) ? pref : avail[0];
     sel.value = this.lang;
     this.loadCode();
@@ -148,6 +150,7 @@ export class Mission {
 
   signature() {
     const f = this.p.function;
+    if (f.signature) return f.signature.replace(/ -> /g, ' → ');
     const ret = f.returns === 'void' ? `void (modifies ${f.outputArg} in place)` : f.returns;
     return `${f.name}(${f.params.map(x => `${x.name}: ${x.type}`).join(', ')}) → ${ret}`;
   }
@@ -194,7 +197,7 @@ export class Mission {
   renderCustom() {
     const p = this.p, ex = p.examples[0]?.args || [];
     const box = $('#r-custom');
-    box.innerHTML = p.function.params.map((x, i) => `<label>${esc(x.name)}: ${esc(x.type)}</label><textarea data-i="${i}" rows="1">${esc(fmt(ex[i] ?? null))}</textarea>`).join('') +
+    box.innerHTML = p.function.params.map((x, i) => `<label>${esc(x.name)}: ${esc(x.type)}${x.note ? ` <span class="muted">(${esc(x.note)})</span>` : ''}</label><textarea data-i="${i}" rows="1">${esc(fmt(ex[i] ?? null))}</textarea>`).join('') +
       '<div><button class="btn small" id="c-run">▶ Run custom input</button></div><div class="out" id="c-out"></div>';
     $('#c-run').onclick = () => {
       try {

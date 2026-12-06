@@ -149,6 +149,17 @@ def _deep_sort(x):
     return x
 
 
+def _is_pal(x):
+    return isinstance(x, str) and x == x[::-1]
+
+
+# Problems with several right answers name a checker: f(args, expected, got) -> bool
+CHECKERS = {
+    # any palindromic substring of s with the maximum length
+    "longest_palindrome": lambda args, exp, got: _is_pal(got) and len(got) == len(exp) and got in args[0],
+}
+
+
 def compare(expected, got, mode="exact", tol=None):
     if mode == "unordered" and isinstance(expected, list) and isinstance(got, list):
         expected, got = sorted(expected, key=_key), sorted(got, key=_key)
@@ -168,7 +179,16 @@ def available_languages():
 
 def starters(problem):
     fn = FnSpec(problem["function"])
-    return {lid: l.starter(fn) for lid, l in LANGS.items()}
+    return {lid: l.starter(fn) for lid, l in LANGS.items() if l.supports(fn)}
+
+
+def grade(problem, args, expected, got):
+    fn = FnSpec(problem["function"])
+    chk = problem.get("checker")
+    if chk:
+        return CHECKERS[chk](args, expected, got)
+    tol = problem.get("tolerance", 1e-5) if contains_double(fn.result_type) else None
+    return compare(expected, got, problem.get("compare", "exact"), tol)
 
 
 def run(problem, lang_id, code, cases):
@@ -183,6 +203,8 @@ def run(problem, lang_id, code, cases):
     if not lang.available():
         return {"status": "error", "message": "%s is not installed in this environment." % lang.name}
     fn = FnSpec(problem["function"])
+    if not lang.supports(fn):
+        return {"status": "error", "message": "%s isn't available for this problem." % lang.name}
     for c in cases:
         fn.check_args(c["args"])
     try:
@@ -223,7 +245,8 @@ def run(problem, lang_id, code, cases):
                 r["got"] = p["got"]
                 if "expected" not in c:
                     r["status"] = "ran"
-                elif compare(c["expected"], p["got"], mode, tol):
+                elif (CHECKERS[problem["checker"]](c["args"], c["expected"], p["got"]) if problem.get("checker")
+                      else compare(c["expected"], p["got"], mode, tol)):
                     r["status"] = "pass"
                     passed += 1
                 else:

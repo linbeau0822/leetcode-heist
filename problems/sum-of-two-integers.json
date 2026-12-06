@@ -1,0 +1,42 @@
+{
+ "id": "sum-of-two-integers",
+ "title": "Sum of Two Integers",
+ "difficulty": "Medium",
+ "topic": "Bit Manipulation",
+ "description": "Return `a + b` without using the `+` or `-` operators.",
+ "constraints": [
+  "-1000 <= a, b <= 1000"
+ ],
+ "hints": [
+  "a ^ b adds without carrying; (a & b) << 1 is the carry. Repeat until there's no carry.",
+  "In Python, mask to 32 bits so negative numbers terminate."
+ ],
+ "function": {
+  "name": "getSum",
+  "params": [
+   {
+    "name": "a",
+    "type": "int"
+   },
+   {
+    "name": "b",
+    "type": "int"
+   }
+  ],
+  "returns": "int"
+ },
+ "leetcode": "sum-of-two-integers",
+ "examples": 2,
+ "order": 69,
+ "tests": [
+  {"args":[1,2],"expected":3},
+  {"args":[2,3],"expected":5},
+  {"args":[0,0],"expected":0},
+  {"args":[-1,1],"expected":0},
+  {"args":[-12,-8],"expected":-20},
+  {"args":[1000,-1000],"expected":0},
+  {"args":[-1000,-1000],"expected":-2000},
+  {"args":[999,1000],"expected":1999},
+  {"args":[-5,3],"expected":-2}
+ ]
+}

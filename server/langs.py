@@ -45,8 +45,39 @@ def fmt_double(v):
     return r
 
 
+def _types(fn):
+    if fn.design:
+        for m in [fn.ctor] + fn.mlist:
+            for p in m.params:
+                yield p.t
+            yield m.ret
+    else:
+        for p in fn.P:
+            yield p.t
+        yield fn.ret
+
+
 def _uses(fn, name):
-    return any(uses_node(t, name) for _, t, _ in fn.params) or uses_node(fn.ret, name)
+    return any(uses_node(t, name) for t in _types(fn))
+
+
+def _roles(fn):
+    return [(k, p.role, p.target_idx) for k, p in enumerate(fn.P) if p.role]
+
+
+def _out_pos(fn):
+    """Index of the in-place output among the arguments actually passed."""
+    if fn.out_arg is None:
+        return None
+    return [k for k, _ in fn.call_params].index(fn.out_arg)
+
+
+def _void_methods(fn):
+    return sorted(m.name for m in fn.mlist if m.ret[0] == "void")
+
+
+def _cap(name):
+    return name[:1].upper() + name[1:]
 
 
 def _count_lines(s):
@@ -82,6 +113,9 @@ class Lang:
     def available(self):
         return all(shutil.which(t) for t in self.tools)
 
+    def supports(self, fn):
+        return True
+
     def node_comment(self, fn):
         return ""
 
@@ -103,6 +137,81 @@ class TreeNode:
         self.val = val
         self.left = left
         self.right = right
+'''
+
+PY_NODE = '''class Node:
+    def __init__(self, val=0, neighbors=None):
+        self.val = val
+        self.neighbors = neighbors if neighbors is not None else []
+    def __repr__(self):
+        return 'Node(%r, neighbors=%r)' % (self.val, [getattr(n, 'val', n) for n in self.neighbors])
+'''
+
+# Helpers shared by the test harness and the debugger (both define __mkl/__mkt/__conv first).
+PY_EXTRA = r'''
+def __cyc(h, pos):
+    if pos < 0 or h is None:
+        return
+    ns = []
+    while h is not None:
+        ns.append(h); h = h.next
+    ns[-1].next = ns[pos]
+def __find(r, v):
+    st = [r]
+    while st:
+        n = st.pop()
+        if n is None:
+            continue
+        if n.val == v:
+            return n
+        st.append(n.left); st.append(n.right)
+    raise ValueError('no node with value %r in the tree' % (v,))
+def __prep(a, roles, passed):
+    for k, role, t in roles:
+        if role == 'cycle':
+            __cyc(a[t], a[k])
+        else:
+            a[k] = __find(a[t], a[k])
+    return [a[k] for k in passed]
+def __ops(cls, ops, args, voids):
+    o = cls(*args[0])
+    out = [None]
+    for op, a in zip(ops[1:], args[1:]):
+        r = getattr(o, op)(*a)
+        out.append(None if op in voids else __conv(r))
+    return out
+def __rt(cls, names, x, must_str):
+    for i, n in enumerate(names):
+        x = getattr(cls(), n)(x)
+        if i < len(names) - 1 and must_str and not isinstance(x, str):
+            raise TypeError('%s must return a string, got %s' % (n, type(x).__name__))
+    return x
+'''
+
+PY_GRAPH = r'''
+__GKEEP, __GIN = [], set()
+def __mkg(adj):
+    if not adj:
+        return None
+    ns = [Node(i + 1) for i in range(len(adj))]
+    for i, nb in enumerate(adj):
+        ns[i].neighbors = [ns[x - 1] for x in nb]
+    __GKEEP.extend(ns)
+    __GIN.update(id(n) for n in ns)
+    return ns[0]
+def __serg(n):
+    if n is None:
+        return []
+    seen, q, i = {id(n)}, [n], 0
+    while i < len(q) and len(q) < 100000:
+        c = q[i]; i += 1
+        for m in c.neighbors:
+            if id(m) not in seen:
+                seen.add(id(m)); q.append(m)
+    if seen & __GIN:
+        return 'not a deep copy: the returned graph reuses nodes from the input'
+    q.sort(key=lambda c: c.val)
+    return [[m.val for m in c.neighbors] for c in q]
 '''
 
 PY_HARNESS = r'''
@@ -149,6 +258,7 @@ def __conv(x):
     if isinstance(x, TreeNode): return __sert(x)
     if isinstance(x, (list, tuple)): return [__conv(y) for y in x]
     return x
+%EXTRA%
 __cases = [
 %CASES%
 ]
@@ -157,7 +267,7 @@ for __i, __f in enumerate(__cases):
     try:
         __a = __f()
         __t = __ht.perf_counter()
-        __r = Solution().%NAME%(*__a)
+        __r = %CALL%
         __ms = (__ht.perf_counter() - __t) * 1000
 %OUTARG%        print('\x1eEND %d %.3f %s' % (__i, __ms, %SER%), flush=True)
     except BaseException as __e:
@@ -183,7 +293,7 @@ class Python(Lang):
             return repr(v)
         if t[0] in ("arr", "list"):
             return "[" + ", ".join(self.lit(t[1], x) for x in v) + "]"
-        return ("__mkl(%r)" if t[1] == "ListNode" else "__mkt(%r)") % (v,)
+        return {"ListNode": "__mkl(%r)", "TreeNode": "__mkt(%r)", "Node": "__mkg(%r)"}[t[1]] % (v,)
 
     def node_comment(self, fn):
         s = ""
@@ -193,33 +303,79 @@ class Python(Lang):
         if _uses(fn, "TreeNode"):
             s += ("# Definition for a binary tree node.\n# class TreeNode:\n#     def __init__(self, val=0, left=None, right=None):\n"
                   "#         self.val = val\n#         self.left = left\n#         self.right = right\n")
+        if _uses(fn, "Node"):
+            s += ("# Definition for a Node.\n# class Node:\n#     def __init__(self, val = 0, neighbors = None):\n"
+                  "#         self.val = val\n#         self.neighbors = neighbors if neighbors is not None else []\n")
         return s
 
+    def _ps(self, params):
+        return "".join(", %s: %s" % (p.name, self.tname(p.t)) for p in params if p.passed)
+
     def starter(self, fn):
-        ps = "".join(", %s: %s" % (n, self.tname(t)) for n, t, _ in fn.params)
+        if fn.design:
+            out = self.node_comment(fn) + "class %s:\n" % fn.cls
+            if fn.roundtrip is None:
+                out += "\n    def __init__(self%s):\n        pass\n" % self._ps(fn.ctor.params)
+            for m in fn.mlist:
+                ret = "None" if m.ret[0] == "void" else self.tname(m.ret)
+                out += "\n    def %s(self%s) -> %s:\n        pass\n" % (m.name, self._ps(m.params), ret)
+            if fn.roundtrip:
+                expr = ", ".join(p.name for p in fn.P)
+                for m in fn.roundtrip:
+                    expr = "%s.%s(%s)" % (fn.cls.lower(), m.name, expr)
+                out += "\n\n# Your %s object will be instantiated and called as such:\n# %s = %s()\n# %s\n" % (
+                    fn.cls, fn.cls.lower(), fn.cls, expr)
+            else:
+                out += "\n\n# Your %s object will be instantiated and called as such:\n# obj = %s(%s)\n" % (
+                    fn.cls, fn.cls, ", ".join(p.name for p in fn.ctor.params))
+            return out
         if fn.out_arg is not None:
             ret, body = "None", '        """\n        Do not return anything, modify %s in-place instead.\n        """\n        pass\n' % fn.params[fn.out_arg][0]
         else:
             ret, body = self.tname(fn.ret), "        pass\n"
-        return self.node_comment(fn) + "class Solution:\n    def %s(self%s) -> %s:\n%s" % (fn.name, ps, ret, body)
+        return self.node_comment(fn) + "class Solution:\n    def %s(self%s) -> %s:\n%s" % (fn.name, self._ps(fn.P), ret, body)
+
+    def setup_call(self, fn, args):
+        """-> (expression building the argument list __a, expression computing __r, JSON-ready expression of __r)."""
+        if fn.is_ops:
+            return (repr(args), "__ops(%s, __a[0], __a[1], %r)" % (fn.cls, set(_void_methods(fn)) or set()), "__r")
+        lits = "[" + ", ".join(self.lit(p.value_type, v) for p, v in zip(fn.P, args)) + "]"
+        if fn.roundtrip:
+            must = fn.roundtrip[0].ret == ("prim", "string")
+            return lits, "__rt(%s, %r, *__a, %r)" % (fn.cls, [m.name for m in fn.roundtrip], must), "__conv(__r)"
+        if fn.has_roles:
+            lits = "__prep(%s, %r, %r)" % (lits, _roles(fn), [k for k, _ in fn.call_params])
+        rt = fn.result_type
+        ser = {("node", "ListNode"): "__serl(__r)", ("node", "TreeNode"): "__sert(__r)",
+               ("node", "Node"): "__serg(__r)"}.get(rt, "__conv(__r)")
+        return lits, "Solution().%s(*__a)" % fn.name, ser
+
+    def extra(self, fn):
+        return PY_EXTRA + (PY_GRAPH if _uses(fn, "Node") else "")
+
+    def prelude(self, fn):
+        return PY_PRELUDE + (PY_NODE if _uses(fn, "Node") else "")
 
     def build(self, fn, code, cases):
         lines = []
+        call = ser = None
         for args in cases:
-            lines.append("    lambda: [" + ", ".join(self.lit(t, v) for (_, t, _), v in zip(fn.params, args)) + "],")
-        rt = fn.result_type
-        ser = "__hj.dumps(__serl(__r))" if rt == ("node", "ListNode") else \
-              "__hj.dumps(__sert(__r))" if rt == ("node", "TreeNode") else "__hj.dumps(__conv(__r))"
-        outarg = "        __r = __a[%d]\n" % fn.out_arg if fn.out_arg is not None else ""
+            a, call, ser = self.setup_call(fn, args)
+            lines.append("    lambda: %s," % a)
+        if call is None:
+            call, ser = "None", "None"
+        op = _out_pos(fn)
+        outarg = "        __r = __a[%d]\n" % op if op is not None else ""
         code = code.rstrip() + "\n"
-        harness = (PY_HARNESS.replace("%CASES%", "\n".join(lines)).replace("%NAME%", fn.name)
-                   .replace("%SER%", ser).replace("%OUTARG%", outarg))
-        src = PY_PRELUDE + code + harness
-        fix0 = line_fixer(r'File "[^"]*main\.py", line (\d+)', "solution.py", _count_lines(PY_PRELUDE),
+        harness = (PY_HARNESS.replace("%CASES%", "\n".join(lines)).replace("%CALL%", call)
+                   .replace("%SER%", "__hj.dumps(%s)" % ser).replace("%OUTARG%", outarg).replace("%EXTRA%", self.extra(fn)))
+        pre = self.prelude(fn)
+        src = pre + code + harness
+        fix0 = line_fixer(r'File "[^"]*main\.py", line (\d+)', "solution.py", _count_lines(pre),
                           _count_lines(code), fmt='File "{d}", line {n}')
 
         def fix(text):
-            return re.sub(r'  File "harness", line \d+, in <module>\n(    .*\n)*?(?=  File|\w)', "", fix0(text))
+            return re.sub(r'  File "harness", line \d+, in [^\n]+\n(    .*\n)*?(?=  File|\w)', "", fix0(text))
         return Program({"main.py": src}, ["python3", "main.py"], fixer=fix)
 
 
@@ -255,6 +411,7 @@ function __conv(x) {
   if (Array.isArray(x) || ArrayBuffer.isView(x)) return Array.from(x, __conv);
   return x;
 }
+%EXTRA%
 const __cases = [
 %CASES%
 ];
@@ -263,7 +420,7 @@ for (let __i = 0; __i < __cases.length; __i++) {
   try {
     const __a = __cases[__i]();
     const __t = __perf.now();
-    let __r = %NAME%(...__a);
+    let __r = %CALL%;
     const __ms = __perf.now() - __t;
 %OUTARG%    process.stdout.write('\x1eEND ' + __i + ' ' + __ms.toFixed(3) + ' ' + %SER% + '\n');
   } catch (e) {
@@ -271,6 +428,57 @@ for (let __i = 0; __i < __cases.length; __i++) {
   }
 }
 })();
+'''
+
+
+JS_NODE = ("function _Node(val, neighbors) { this.val = (val===undefined ? 0 : val); "
+           "this.neighbors = (neighbors===undefined ? [] : neighbors); }\n")
+
+# Shared by the harness and the debugger (both define __mkl/__mkt/__conv first).
+JS_EXTRA = r'''
+function __cyc(h, pos) { if (pos < 0 || !h) return; const ns = []; while (h) { ns.push(h); h = h.next; } ns[ns.length - 1].next = ns[pos]; }
+function __find(r, v) {
+  const st = [r];
+  while (st.length) { const n = st.pop(); if (!n) continue; if (n.val === v) return n; st.push(n.left, n.right); }
+  throw new Error('no node with value ' + v + ' in the tree');
+}
+function __prep(a, roles, passed) {
+  for (const [k, role, t] of roles) { if (role === 'cycle') __cyc(a[t], a[k]); else a[k] = __find(a[t], a[k]); }
+  return passed.map((k) => a[k]);
+}
+function __ops(cls, ops, args, voids) {
+  const o = new cls(...args[0]); const out = [null];
+  for (let i = 1; i < ops.length; i++) {
+    if (typeof o[ops[i]] !== 'function') throw new TypeError(ops[i] + ' is not a method of your ' + ops[0]);
+    const r = o[ops[i]](...args[i]); out.push(voids.includes(ops[i]) ? null : __conv(r));
+  }
+  return out;
+}
+function __rt(fns, names, x, mustStr) {
+  for (let i = 0; i < fns.length; i++) {
+    x = fns[i](x);
+    if (i < fns.length - 1 && mustStr && typeof x !== 'string') throw new TypeError(names[i] + ' must return a string, got ' + typeof x);
+  }
+  return x;
+}
+'''
+
+JS_GRAPH = r'''
+const __GIN = new Set();
+function __mkg(adj) {
+  if (!adj.length) return null;
+  const ns = adj.map((_, i) => new _Node(i + 1));
+  adj.forEach((nb, i) => { ns[i].neighbors = nb.map((x) => ns[x - 1]); });
+  ns.forEach((n) => __GIN.add(n)); return ns[0];
+}
+function __serg(n) {
+  if (!n) return [];
+  const seen = new Set([n]), q = [n];
+  for (let i = 0; i < q.length && q.length < 100000; i++) for (const m of q[i].neighbors) if (!seen.has(m)) { seen.add(m); q.push(m); }
+  for (const m of seen) if (__GIN.has(m)) return 'not a deep copy: the returned graph reuses nodes from the input';
+  q.sort((a, b) => a.val - b.val);
+  return q.map((c) => c.neighbors.map((m) => m.val));
+}
 '''
 
 
@@ -296,6 +504,8 @@ class JavaScript(Lang):
             return str(v)
         if t[0] in ("arr", "list"):
             return "[" + ", ".join(self.lit(t[1], x) for x in v) + "]"
+        if t[1] == "Node":
+            return "__mkg(%s)" % json.dumps(v)
         inner = "[" + ", ".join("null" if x is None else str(x) for x in v) + "]"
         return ("__mkl(%s)" if t[1] == "ListNode" else "__mkt(%s)") % inner
 
@@ -308,27 +518,77 @@ class JavaScript(Lang):
             s += ("/**\n * Definition for a binary tree node.\n * function TreeNode(val, left, right) {\n"
                   " *     this.val = (val===undefined ? 0 : val)\n *     this.left = (left===undefined ? null : left)\n"
                   " *     this.right = (right===undefined ? null : right)\n * }\n */\n")
+        if _uses(fn, "Node"):
+            s += ("/**\n * // Definition for a _Node.\n * function _Node(val, neighbors) {\n"
+                  " *    this.val = val === undefined ? 0 : val;\n"
+                  " *    this.neighbors = neighbors === undefined ? [] : neighbors;\n * };\n */\n")
         return s
 
+    def _doc(self, params, ret, extra=""):
+        doc = "/**\n" + extra + "".join(" * @param {%s} %s\n" % (self.doc(p.t).replace("Node", "_Node") if p.t == ("node", "Node") else self.doc(p.t), p.name)
+                                  for p in params if p.passed)
+        if ret[0] == "void":
+            return doc + " * @return {void}\n */\n"
+        r = "_Node" if ret == ("node", "Node") else self.doc(ret)
+        return doc + " * @return {%s}\n */\n" % r
+
     def starter(self, fn):
-        doc = "/**\n" + "".join(" * @param {%s} %s\n" % (self.doc(t), n) for n, t, _ in fn.params)
+        if fn.roundtrip:
+            out = ""
+            for m in fn.roundtrip:
+                out += self._doc(m.params, m.ret) + "var %s = function(%s) {\n    \n};\n\n" % (m.name, ", ".join(p.name for p in m.params))
+            expr = ", ".join(p.name for p in fn.P)
+            for m in fn.roundtrip:
+                expr = "%s(%s)" % (m.name, expr)
+            return out + "/**\n * Your functions will be called as such:\n * %s;\n */\n" % expr
+        if fn.design:
+            out = self.node_comment(fn) + self._doc(fn.ctor.params, ("void",)).replace(" * @return {void}\n", "")
+            out = out.replace("/**\n */\n", "")
+            out += "var %s = function(%s) {\n    \n};\n" % (fn.cls, ", ".join(p.name for p in fn.ctor.params))
+            for m in fn.mlist:
+                out += "\n" + self._doc(m.params, m.ret) + "%s.prototype.%s = function(%s) {\n    \n};\n" % (
+                    fn.cls, m.name, ", ".join(p.name for p in m.params))
+            return out + "\n/**\n * Your %s object will be instantiated and called as such:\n * var obj = new %s(%s)\n */\n" % (
+                fn.cls, fn.cls, ", ".join(p.name for p in fn.ctor.params))
+        doc = self._doc(fn.P, fn.ret)
         if fn.out_arg is not None:
-            doc += " * @return {void} Do not return anything, modify %s in-place instead.\n */\n" % fn.params[fn.out_arg][0]
-        else:
-            doc += " * @return {%s}\n */\n" % self.doc(fn.ret)
-        return self.node_comment(fn) + doc + "var %s = function(%s) {\n    \n};\n" % (fn.name, ", ".join(n for n, _, _ in fn.params))
+            doc = doc.replace(" * @return {void}\n", " * @return {void} Do not return anything, modify %s in-place instead.\n" % fn.params[fn.out_arg][0])
+        return self.node_comment(fn) + doc + "var %s = function(%s) {\n    \n};\n" % (fn.name, ", ".join(p.name for p in fn.P if p.passed))
+
+    def setup_call(self, fn, args):
+        if fn.is_ops:
+            return json.dumps(args), "__ops(%s, __a[0], __a[1], %s)" % (fn.cls, json.dumps(_void_methods(fn))), "__r"
+        lits = "[" + ", ".join(self.lit(p.value_type, v) for p, v in zip(fn.P, args)) + "]"
+        if fn.roundtrip:
+            names = [m.name for m in fn.roundtrip]
+            must = "true" if fn.roundtrip[0].ret == ("prim", "string") else "false"
+            return lits, "__rt([%s], %s, ...__a, %s)" % (", ".join(names), json.dumps(names), must), "__conv(__r)"
+        if fn.has_roles:
+            lits = "__prep(%s, %s, %s)" % (lits, json.dumps(_roles(fn)), json.dumps([k for k, _ in fn.call_params]))
+        rt = fn.result_type
+        ser = {("node", "ListNode"): "__serl(__r)", ("node", "TreeNode"): "__sert(__r)",
+               ("node", "Node"): "__serg(__r)"}.get(rt, "__conv(__r)")
+        return lits, "%s(...__a)" % fn.name, ser
+
+    def extra(self, fn):
+        return JS_EXTRA + (JS_GRAPH if _uses(fn, "Node") else "")
+
+    def prelude(self, fn):
+        return JS_PRELUDE + (JS_NODE if _uses(fn, "Node") else "")
 
     def build(self, fn, code, cases):
-        lines = ["  () => [" + ", ".join(self.lit(t, v) for (_, t, _), v in zip(fn.params, args)) + "]," for args in cases]
-        rt = fn.result_type
-        ser = "JSON.stringify(__serl(__r))" if rt == ("node", "ListNode") else \
-              "JSON.stringify(__sert(__r))" if rt == ("node", "TreeNode") else "JSON.stringify(__conv(__r))"
-        outarg = "    __r = __a[%d];\n" % fn.out_arg if fn.out_arg is not None else ""
+        lines, call, ser = [], "null", "null"
+        for args in cases:
+            a, call, ser = self.setup_call(fn, args)
+            lines.append("  () => %s," % a)
+        op = _out_pos(fn)
+        outarg = "    __r = __a[%d];\n" % op if op is not None else ""
         code = code.rstrip() + "\n"
-        harness = (JS_HARNESS.replace("%CASES%", "\n".join(lines)).replace("%NAME%", fn.name)
-                   .replace("%SER%", ser).replace("%OUTARG%", outarg))
-        fix = line_fixer(r"main\.js:(\d+)", "solution.js", _count_lines(JS_PRELUDE), _count_lines(code))
-        return Program({"main.js": JS_PRELUDE + code + harness}, ["node", "--stack-size=65500", "main.js"], fixer=fix)
+        harness = (JS_HARNESS.replace("%CASES%", "\n".join(lines)).replace("%CALL%", call)
+                   .replace("%SER%", "JSON.stringify(%s)" % ser).replace("%OUTARG%", outarg).replace("%EXTRA%", self.extra(fn)))
+        pre = self.prelude(fn)
+        fix = line_fixer(r"main\.js:(\d+)", "solution.js", _count_lines(pre), _count_lines(code))
+        return Program({"main.js": pre + code + harness}, ["node", "--stack-size=65500", "main.js"], fixer=fix)
 
 
 # =================================================================== Java
@@ -369,6 +629,16 @@ class __H {
         return b.append(']').toString();
     }
     @SafeVarargs static <T> List<T> L(T... xs) { return new ArrayList<>(Arrays.asList(xs)); }
+    static void cyc(ListNode h, int pos) {
+        if (pos < 0 || h == null) return;
+        ArrayList<ListNode> ns = new ArrayList<>(); while (h != null) { ns.add(h); h = h.next; }
+        ns.get(ns.size() - 1).next = ns.get(pos);
+    }
+    static TreeNode find(TreeNode r, int v) {
+        ArrayDeque<TreeNode> st = new ArrayDeque<>(); if (r != null) st.push(r);
+        while (!st.isEmpty()) { TreeNode n = st.pop(); if (n.val == v) return n; if (n.left != null) st.push(n.left); if (n.right != null) st.push(n.right); }
+        throw new IllegalArgumentException("no node with value " + v + " in the tree");
+    }
     static ListNode mkl(int[] a) { ListNode h = null; for (int i = a.length - 1; i >= 0; i--) h = new ListNode(a[i], h); return h; }
     static TreeNode mkt(Integer[] a) {
         if (a.length == 0) return null;
@@ -438,6 +708,42 @@ class __H {
 }
 class ListNode { int val; ListNode next; ListNode() {} ListNode(int val) { this.val = val; } ListNode(int val, ListNode next) { this.val = val; this.next = next; } }
 class TreeNode { int val; TreeNode left; TreeNode right; TreeNode() {} TreeNode(int val) { this.val = val; } TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; } }
+'''
+
+JAVA_GRAPH = r'''
+class Node {
+    public int val;
+    public List<Node> neighbors;
+    public Node() { val = 0; neighbors = new ArrayList<Node>(); }
+    public Node(int _val) { val = _val; neighbors = new ArrayList<Node>(); }
+    public Node(int _val, ArrayList<Node> _neighbors) { val = _val; neighbors = _neighbors; }
+}
+class __G {
+    static Set<Node> IN = Collections.newSetFromMap(new IdentityHashMap<>());
+    static Node mk(int[][] adj) {
+        if (adj.length == 0) return null;
+        Node[] ns = new Node[adj.length];
+        for (int i = 0; i < adj.length; i++) ns[i] = new Node(i + 1);
+        for (int i = 0; i < adj.length; i++) for (int x : adj[i]) ns[i].neighbors.add(ns[x - 1]);
+        IN.addAll(Arrays.asList(ns));
+        return ns[0];
+    }
+    static String s(Node n) {
+        if (n == null) return "[]";
+        Set<Node> seen = Collections.newSetFromMap(new IdentityHashMap<>()); ArrayList<Node> q = new ArrayList<>(); q.add(n); seen.add(n);
+        for (int i = 0; i < q.size() && q.size() < 100000; i++) for (Node m : q.get(i).neighbors) if (m != null && seen.add(m)) q.add(m);
+        for (Node m : q) if (IN.contains(m)) return __H.q("not a deep copy: the returned graph reuses nodes from the input");
+        q.sort((a, b) -> Integer.compare(a.val, b.val));
+        StringBuilder b = new StringBuilder("[");
+        for (int i = 0; i < q.size(); i++) {
+            if (i > 0) b.append(',');
+            b.append('['); List<Node> nb = q.get(i).neighbors;
+            for (int k = 0; k < nb.size(); k++) { if (k > 0) b.append(','); b.append(nb.get(k) == null ? "null" : Integer.toString(nb.get(k).val)); }
+            b.append(']');
+        }
+        return b.append(']').toString();
+    }
+}
 '''
 
 
@@ -510,12 +816,34 @@ class Java(Lang):
                   " *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n"
                   " *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n"
                   " *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\n")
+        if _uses(fn, "Node"):
+            s += ("/*\n// Definition for a Node.\nclass Node {\n    public int val;\n    public List<Node> neighbors;\n"
+                  "    public Node() {\n        val = 0;\n        neighbors = new ArrayList<Node>();\n    }\n"
+                  "    public Node(int _val) {\n        val = _val;\n        neighbors = new ArrayList<Node>();\n    }\n"
+                  "    public Node(int _val, ArrayList<Node> _neighbors) {\n        val = _val;\n        neighbors = _neighbors;\n    }\n}\n*/\n\n")
         return s
 
+    def _ps(self, params):
+        return ", ".join("%s %s" % (self.tname(p.t), p.name) for p in params if p.passed)
+
     def starter(self, fn):
+        if fn.design:
+            out = self.node_comment(fn) + "class %s {\n" % fn.cls
+            if fn.roundtrip is None:
+                out += "\n    public %s(%s) {\n        \n    }\n" % (fn.cls, self._ps(fn.ctor.params))
+            for m in fn.mlist:
+                out += "\n    public %s %s(%s) {\n        \n    }\n" % ("void" if m.ret[0] == "void" else self.tname(m.ret), m.name, self._ps(m.params))
+            out += "}\n"
+            if fn.roundtrip:
+                expr = ", ".join(p.name for p in fn.P)
+                for m in fn.roundtrip:
+                    expr = "%s.%s(%s)" % (fn.cls.lower(), m.name, expr)
+                return out + "\n// Your %s object will be instantiated and called as such:\n// %s %s = new %s();\n// %s;\n" % (
+                    fn.cls, fn.cls, fn.cls.lower(), fn.cls, expr)
+            return out + "\n/**\n * Your %s object will be instantiated and called as such:\n * %s obj = new %s(%s);\n */\n" % (
+                fn.cls, fn.cls, fn.cls, ", ".join(p.name for p in fn.ctor.params))
         ret = "void" if fn.out_arg is not None else self.tname(fn.ret)
-        ps = ", ".join("%s %s" % (self.tname(t), n) for n, t, _ in fn.params)
-        return self.node_comment(fn) + "class Solution {\n    public %s %s(%s) {\n        \n    }\n}\n" % (ret, fn.name, ps)
+        return self.node_comment(fn) + "class Solution {\n    public %s %s(%s) {\n        \n    }\n}\n" % (ret, fn.name, self._ps(fn.P))
 
     def conv(self, t, defs):
         """Generate (once per type) a static method converting parsed JSON (Object) into type t."""
@@ -539,44 +867,83 @@ class Java(Lang):
         elif t[1] == "ListNode":
             body = ("List<?> l = (List<?>) o; int[] a = new int[l.size()]; for (int i = 0; i < a.length; i++) "
                     "a[i] = ((Number) l.get(i)).intValue(); return __H.mkl(a);")
+        elif t[1] == "Node":
+            body = ("List<?> l = (List<?>) o; int[][] a = new int[l.size()][]; for (int i = 0; i < a.length; i++) { "
+                    "List<?> r = (List<?>) l.get(i); a[i] = new int[r.size()]; for (int k = 0; k < a[i].length; k++) "
+                    "a[i][k] = ((Number) r.get(k)).intValue(); } return __G.mk(a);")
         else:
             body = ("List<?> l = (List<?>) o; Integer[] a = new Integer[l.size()]; for (int i = 0; i < a.length; i++) "
                     "a[i] = l.get(i) == null ? null : ((Number) l.get(i)).intValue(); return __H.mkt(a);")
         defs[key] = (name, "    static %s %s(Object o) { %s }\n" % (J, name, body))
         return name
 
+    def ser(self, t, expr):
+        return {("node", "ListNode"): "__H.sl(%s)", ("node", "TreeNode"): "__H.st(%s)",
+                ("node", "Node"): "__G.s(%s)"}.get(t, "__H.s(%s)") % expr
+
+    def _test(self, i, body):
+        return ("    static void __t%d() {\n" % i +
+                '        System.out.print("\\u001eBEGIN %d\\n"); System.out.flush();\n' % i +
+                "        try {\n" + body +
+                '        System.out.print("\\u001eEND %d " + String.format(Locale.ROOT, "%%.3f", __ms) + " " + __out + "\\n");\n' % i +
+                "        } catch (Throwable __e) {\n" +
+                '            System.out.print("\\u001eERR %d " + __H.q(__H.trace(__e)) + "\\n");\n' % i +
+                "        }\n        System.out.flush();\n    }\n")
+
+    def _ops_body(self, fn, args):
+        ops, al = args
+        b = ["        long __s = System.nanoTime();\n", '        StringBuilder __b = new StringBuilder("[null");\n',
+             "        %s __o = new %s(%s);\n" % (fn.cls, fn.cls, ", ".join(self.lit(p.t, v) for p, v in zip(fn.ctor.params, al[0])))]
+        for op, a in zip(ops[1:], al[1:]):
+            m = fn.methods[op]
+            call = "__o.%s(%s)" % (op, ", ".join(self.lit(p.t, v) for p, v in zip(m.params, a)))
+            if m.ret[0] == "void":
+                b.append('        %s; __b.append(",null");\n' % call)
+            else:
+                b.append("        __b.append(',').append(%s);\n" % self.ser(m.ret, call))
+        b.append("        String __out = __b.append(']').toString();\n        double __ms = (System.nanoTime() - __s) / 1e6;\n")
+        return "".join(b)
+
     def build(self, fn, code, cases):
         code, imports = _hoist(code, r"^\s*import\s+(static\s+)?[\w.*]+\s*;\s*$")
         code, _ = _hoist(code, r"^\s*package\s+[\w.]+\s*;\s*$")
-        code = re.sub(r"\bpublic(\s+final)?\s+class\s+Solution\b", "class Solution", code).rstrip() + "\n"
+        code = re.sub(r"\bpublic(\s+final)?\s+class\s+(?=\w)", "class ", code).rstrip() + "\n"
         defs = {}
-        convs = [self.conv(t, defs) for _, t, _ in fn.params]
         tests = []
         rt = fn.result_type
-        np_ = len(fn.params)
+        if not fn.is_ops:
+            convs = [self.conv(p.value_type, defs) for p in fn.P]
         for i in range(len(cases)):
-            decls = "".join("        %s a%d = %s(__a.get(%d));\n" % (self.tname(t), k, convs[k], k)
-                            for k, (_, t, _) in enumerate(fn.params))
-            call = "new Solution().%s(%s)" % (fn.name, ", ".join("a%d" % k for k in range(np_)))
+            if fn.is_ops:
+                tests.append(self._test(i, self._ops_body(fn, cases[i])))
+                continue
+            decls, after = "", ""
+            for k, p in enumerate(fn.P):
+                if p.role == "nodeIn":
+                    decls += "        TreeNode a%d = __H.find(a%d, %s(__a.get(%d)));\n" % (k, p.target_idx, convs[k], k)
+                else:
+                    decls += "        %s a%d = %s(__a.get(%d));\n" % (self.tname(p.value_type), k, convs[k], k)
+                if p.role == "cycle":
+                    after += "        __H.cyc(a%d, a%d);\n" % (p.target_idx, k)
+            argl = ", ".join("a%d" % k for k, _ in fn.call_params)
+            if fn.roundtrip:
+                call = argl
+                for m in fn.roundtrip:
+                    call = "new %s().%s(%s)" % (fn.cls, m.name, call)
+            else:
+                call = "new Solution().%s(%s)" % (fn.name, argl)
             if fn.out_arg is not None:
                 call = "        %s;\n        %s __r = a%d;\n" % (call, self.tname(rt), fn.out_arg)
             else:
                 call = "        %s __r = %s;\n" % (self.tname(rt), call)
-            ser = "__H.sl(__r)" if rt == ("node", "ListNode") else "__H.st(__r)" if rt == ("node", "TreeNode") else "__H.s(__r)"
-            tests.append(
-                "    static void __t%d() {\n" % i +
-                '        System.out.print("\\u001eBEGIN %d\\n"); System.out.flush();\n' % i +
-                "        try {\n        List<?> __a = (List<?>) IN.get(%d);\n" % i + decls +
-                "        long __s = System.nanoTime();\n" + call +
-                "        double __ms = (System.nanoTime() - __s) / 1e6;\n" +
-                '        System.out.print("\\u001eEND %d " + String.format(Locale.ROOT, "%%.3f", __ms) + " " + %s + "\\n");\n' % (i, ser) +
-                "        } catch (Throwable __e) {\n" +
-                '            System.out.print("\\u001eERR %d " + __H.q(__H.trace(__e)) + "\\n");\n' % i +
-                "        }\n        System.out.flush();\n    }\n")
+            tests.append(self._test(i, "        List<?> __a = (List<?>) IN.get(%d);\n" % i + decls + after +
+                                    "        long __s = System.nanoTime();\n" + call +
+                                    "        double __ms = (System.nanoTime() - __s) / 1e6;\n" +
+                                    "        String __out = %s;\n" % self.ser(rt, "__r")))
         main = ("public class Main {\n    static List<?> IN;\n    public static void main(String[] args) {\n        IN = __H.input();\n" +
                 "".join("        __t%d();\n" % i for i in range(len(cases))) + "    }\n" +
                 "".join(d for _, d in defs.values()) + "".join(tests) + "}\n")
-        head = "\n".join(_dedupe(JAVA_IMPORTS + imports)) + "\n" + main + JAVA_HELPERS
+        head = "\n".join(_dedupe(JAVA_IMPORTS + imports)) + "\n" + main + JAVA_HELPERS + (JAVA_GRAPH if _uses(fn, "Node") else "")
         fix = line_fixer(r"Main\.java:(\d+)", "Solution.java", _count_lines(head), _count_lines(code))
         return Program({"Main.java": head + code, "input.json": json.dumps(cases)},
                        ["java", "-Xss256m", "-XX:+UseSerialGC", "-cp", ".", "Main"],
@@ -628,6 +995,21 @@ object __H {
         is Array<*> -> o.joinToString(",", "[", "]") { s(it) }
         is Iterable<*> -> o.joinToString(",", "[", "]") { s(it) }
         else -> q(o.toString())
+    }
+    fun cyc(h0: ListNode?, pos: Int) {
+        if (pos < 0 || h0 == null) return
+        val ns = ArrayList<ListNode>(); var h = h0
+        while (h != null) { ns.add(h); h = h.next }
+        ns[ns.size - 1].next = ns[pos]
+    }
+    fun find(r: TreeNode?, v: Int): TreeNode? {
+        val st = ArrayList<TreeNode>(); if (r != null) st.add(r)
+        while (st.isNotEmpty()) {
+            val n = st.removeAt(st.size - 1)
+            if (n.`val` == v) return n
+            n.left?.let { st.add(it) }; n.right?.let { st.add(it) }
+        }
+        throw IllegalArgumentException("no node with value " + v + " in the tree")
     }
     fun mkl(a: IntArray): ListNode? {
         var h: ListNode? = null
@@ -701,6 +1083,32 @@ object __H {
 }
 '''
 
+KT_GRAPH = r'''
+class Node(var `val`: Int) {
+    var neighbors: ArrayList<Node?> = ArrayList<Node?>()
+}
+object __G {
+    val IN: MutableSet<Node> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Node, Boolean>())
+    fun mk(adj: Array<IntArray>): Node? {
+        if (adj.isEmpty()) return null
+        val ns = Array(adj.size) { Node(it + 1) }
+        for (i in adj.indices) for (x in adj[i]) ns[i].neighbors.add(ns[x - 1])
+        IN.addAll(ns)
+        return ns[0]
+    }
+    fun s(n: Node?): String {
+        if (n == null) return "[]"
+        val seen: MutableSet<Node> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Node, Boolean>())
+        val q = ArrayList<Node>(); q.add(n); seen.add(n)
+        var i = 0
+        while (i < q.size && q.size < 100000) { for (m in q[i].neighbors) if (m != null && seen.add(m)) q.add(m); i++ }
+        for (m in q) if (IN.contains(m)) return __H.q("not a deep copy: the returned graph reuses nodes from the input")
+        q.sortBy { it.`val` }
+        return q.joinToString(",", "[", "]") { c -> c.neighbors.joinToString(",", "[", "]") { it?.`val`?.toString() ?: "null" } }
+    }
+}
+'''
+
 
 class Kotlin(Lang):
     id, name, ext, tools = "kotlin", "Kotlin", "kt", ("kotlinc", "java")
@@ -752,12 +1160,34 @@ class Kotlin(Lang):
         if _uses(fn, "TreeNode"):
             s += ("/**\n * Example:\n * var ti = TreeNode(5)\n * var v = ti.`val`\n * Definition for a binary tree node.\n"
                   " * class TreeNode(var `val`: Int) {\n *     var left: TreeNode? = null\n *     var right: TreeNode? = null\n * }\n */\n")
+        if _uses(fn, "Node"):
+            s += ("/**\n * Definition for a Node.\n * class Node(var `val`: Int) {\n"
+                  " *     var neighbors: ArrayList<Node?> = ArrayList<Node?>()\n * }\n */\n\n")
         return s
 
+    def _ps(self, params):
+        return ", ".join("%s: %s" % (p.name, self.tname(p.t)) for p in params if p.passed)
+
     def starter(self, fn):
-        ps = ", ".join("%s: %s" % (n, self.tname(t)) for n, t, _ in fn.params)
+        if fn.design:
+            if fn.roundtrip:
+                out = "class %s {\n" % fn.cls
+            else:
+                out = self.node_comment(fn) + "class %s(%s) {\n" % (fn.cls, self._ps(fn.ctor.params))
+            for m in fn.mlist:
+                ret = "" if m.ret[0] == "void" else ": " + self.tname(m.ret)
+                out += "\n    fun %s(%s)%s {\n        \n    }\n" % (m.name, self._ps(m.params), ret)
+            out += "}\n"
+            if fn.roundtrip:
+                expr = ", ".join(p.name for p in fn.P)
+                for m in fn.roundtrip:
+                    expr = "%s.%s(%s)" % (fn.cls.lower(), m.name, expr)
+                return out + "\n/**\n * Your %s object will be instantiated and called as such:\n * var %s = %s()\n * %s\n */\n" % (
+                    fn.cls, fn.cls.lower(), fn.cls, expr)
+            return out + "\n/**\n * Your %s object will be instantiated and called as such:\n * var obj = %s(%s)\n */\n" % (
+                fn.cls, fn.cls, ", ".join(p.name for p in fn.ctor.params))
         ret = "" if fn.out_arg is not None else ": " + self.tname(fn.ret)
-        return self.node_comment(fn) + "class Solution {\n    fun %s(%s)%s {\n        \n    }\n}\n" % (fn.name, ps, ret)
+        return self.node_comment(fn) + "class Solution {\n    fun %s(%s)%s {\n        \n    }\n}\n" % (fn.name, self._ps(fn.P), ret)
 
     def conv(self, t, defs):
         key = repr(t)
@@ -771,17 +1201,46 @@ class Kotlin(Lang):
                     "bool": "o as Boolean", "string": "o as String", "char": "(o as String)[0]"}[t[1]]
         elif t[0] == "arr":
             inner = self.conv(t[1], defs)
-            ctor = K if K in self.PRIM_ARR.values() else K
-            body = "(o as List<*>).let { l -> %s(l.size) { %s(l[it]) } }" % (ctor, inner)
+            body = "(o as List<*>).let { l -> %s(l.size) { %s(l[it]) } }" % (K, inner)
         elif t[0] == "list":
             inner = self.conv(t[1], defs)
-            body = "(o as List<*>).map { %s(it) }" % inner
+            body = "(o as List<*>).map { %s(it) }.toMutableList()" % inner
         elif t[1] == "ListNode":
             body = "(o as List<*>).let { l -> __H.mkl(IntArray(l.size) { (l[it] as Number).toInt() }) }"
+        elif t[1] == "Node":
+            body = ("(o as List<*>).let { l -> __G.mk(Array(l.size) { i -> (l[i] as List<*>).let { r -> "
+                    "IntArray(r.size) { (r[it] as Number).toInt() } } }) }")
         else:
             body = "(o as List<*>).let { l -> __H.mkt(Array<Int?>(l.size) { (l[it] as Number?)?.toInt() }) }"
         defs[key] = (name, "fun %s(o: Any?): %s = %s\n" % (name, K, body))
         return name
+
+    def ser(self, t, expr):
+        return {("node", "ListNode"): "__H.sl(%s)", ("node", "TreeNode"): "__H.st(%s)",
+                ("node", "Node"): "__G.s(%s)"}.get(t, "__H.s(%s)") % expr
+
+    def _test(self, i, body):
+        return ("fun __t%d(__IN: List<*>) {\n" % i +
+                '    print("\\u001eBEGIN %d\\n"); System.out.flush()\n' % i +
+                "    try {\n" + body +
+                '        print("\\u001eEND %d " + String.format(java.util.Locale.ROOT, "%%.3f", __ms) + " " + __out + "\\n")\n' % i +
+                "    } catch (__e: Throwable) {\n" +
+                '        print("\\u001eERR %d " + __H.q(__H.trace(__e)) + "\\n")\n' % i +
+                "    }\n    System.out.flush()\n}\n")
+
+    def _ops_body(self, fn, args):
+        ops, al = args
+        b = ["        val __s = System.nanoTime()\n", '        val __b = StringBuilder("[null")\n',
+             "        val __o = %s(%s)\n" % (fn.cls, ", ".join(self.lit(p.t, v) for p, v in zip(fn.ctor.params, al[0])))]
+        for op, a in zip(ops[1:], al[1:]):
+            m = fn.methods[op]
+            call = "__o.%s(%s)" % (op, ", ".join(self.lit(p.t, v) for p, v in zip(m.params, a)))
+            if m.ret[0] == "void":
+                b.append('        %s; __b.append(",null")\n' % call)
+            else:
+                b.append("        __b.append(',').append(%s)\n" % self.ser(m.ret, call))
+        b.append("        val __out = __b.append(']').toString()\n        val __ms = (System.nanoTime() - __s) / 1e6\n")
+        return "".join(b)
 
     def build(self, fn, code, cases):
         code, imports = _hoist(code, r"^\s*import\s+[\w.*`]+(\s+as\s+\w+)?\s*;?\s*$")
@@ -789,31 +1248,41 @@ class Kotlin(Lang):
         code = code.rstrip() + "\n"
         rt = fn.result_type
         defs = {}
-        convs = [self.conv(t, defs) for _, t, _ in fn.params]
         tests = []
+        if not fn.is_ops:
+            convs = [self.conv(p.value_type, defs) for p in fn.P]
         for i in range(len(cases)):
-            decls = "".join("        val a%d: %s = %s(__a[%d])\n" % (k, self.tname(t), convs[k], k)
-                            for k, (_, t, _) in enumerate(fn.params))
-            call = "Solution().%s(%s)" % (fn.name, ", ".join("a%d" % k for k in range(len(fn.params))))
+            if fn.is_ops:
+                tests.append(self._test(i, self._ops_body(fn, cases[i])))
+                continue
+            decls, after = "", ""
+            for k, p in enumerate(fn.P):
+                if p.role == "nodeIn":
+                    decls += "        val a%d: TreeNode? = __H.find(a%d, %s(__a[%d]))\n" % (k, p.target_idx, convs[k], k)
+                else:
+                    decls += "        val a%d: %s = %s(__a[%d])\n" % (k, self.tname(p.value_type), convs[k], k)
+                if p.role == "cycle":
+                    after += "        __H.cyc(a%d, a%d)\n" % (p.target_idx, k)
+            argl = ", ".join("a%d" % k for k, _ in fn.call_params)
+            if fn.roundtrip:
+                call = argl
+                for m in fn.roundtrip:
+                    call = "%s().%s(%s)" % (fn.cls, m.name, call)
+            else:
+                call = "Solution().%s(%s)" % (fn.name, argl)
             if fn.out_arg is not None:
                 call = "        %s\n        val __r = a%d\n" % (call, fn.out_arg)
             else:
                 call = "        val __r = %s\n" % call
-            ser = "__H.sl(__r)" if rt == ("node", "ListNode") else "__H.st(__r)" if rt == ("node", "TreeNode") else "__H.s(__r)"
-            tests.append(
-                "fun __t%d(__IN: List<*>) {\n" % i +
-                '    print("\\u001eBEGIN %d\\n"); System.out.flush()\n' % i +
-                "    try {\n        val __a = __IN[%d] as List<*>\n" % i + decls +
-                "        val __s = System.nanoTime()\n" + call +
-                "        val __ms = (System.nanoTime() - __s) / 1e6\n" +
-                '        print("\\u001eEND %d " + String.format(java.util.Locale.ROOT, "%%.3f", __ms) + " " + %s + "\\n")\n' % (i, ser) +
-                "    } catch (__e: Throwable) {\n" +
-                '        print("\\u001eERR %d " + __H.q(__H.trace(__e)) + "\\n")\n' % i +
-                "    }\n    System.out.flush()\n}\n")
+            tests.append(self._test(i, "        val __a = __IN[%d] as List<*>\n" % i + decls + after +
+                                    "        val __s = System.nanoTime()\n" + call +
+                                    "        val __ms = (System.nanoTime() - __s) / 1e6\n" +
+                                    "        val __out = %s\n" % self.ser(rt, "__r")))
         main = "fun main() {\n    val __IN = __H.input()\n" + "".join("    __t%d(__IN)\n" % i for i in range(len(cases))) + "}\n"
         head = "\n".join(_dedupe(KT_IMPORTS + imports)) + "\n" + KT_NODES
+        graph = KT_GRAPH if _uses(fn, "Node") else ""
         fix = line_fixer(r"main\.kt:(\d+)", "Solution.kt", _count_lines(head), _count_lines(code))
-        return Program({"main.kt": head + code + KT_HARNESS + "".join(d for _, d in defs.values()) + "".join(tests) + main,
+        return Program({"main.kt": head + code + KT_HARNESS + graph + "".join(d for _, d in defs.values()) + "".join(tests) + main,
                         "input.json": json.dumps(cases)},
                        ["java", "-Xss256m", "-XX:+UseSerialGC", "-jar", "main.jar"],
                        compile=["kotlinc", "main.kt", "-include-runtime", "-nowarn", "-d", "main.jar"], fixer=fix)
@@ -881,6 +1350,17 @@ static TreeNode* __mkt(const vector<long long>& a) {
     }
     return root;
 }
+static void __cyc(ListNode* h, int pos) {
+    if (pos < 0 || !h) return;
+    vector<ListNode*> ns; while (h) { ns.push_back(h); h = h->next; }
+    ns.back()->next = ns[pos];
+}
+static TreeNode* __find(TreeNode* r, int v) {
+    vector<TreeNode*> st; if (r) st.push_back(r);
+    while (!st.empty()) { TreeNode* n = st.back(); st.pop_back(); if (n->val == v) return n; if (n->left) st.push_back(n->left); if (n->right) st.push_back(n->right); }
+    throw invalid_argument("no node with value " + to_string(v) + " in the tree");
+}
+%GRAPH%
 static string __ms(chrono::steady_clock::time_point s) {
     double ms = chrono::duration<double, milli>(chrono::steady_clock::now() - s).count();
     char b[32]; snprintf(b, 32, "%.3f", ms); return b;
@@ -888,6 +1368,42 @@ static string __ms(chrono::steady_clock::time_point s) {
 int main() {
 %TESTS%
     return 0;
+}
+'''
+
+CPP_NODE = r'''class Node {
+public:
+    int val;
+    vector<Node*> neighbors;
+    Node() { val = 0; neighbors = vector<Node*>(); }
+    Node(int _val) { val = _val; neighbors = vector<Node*>(); }
+    Node(int _val, vector<Node*> _neighbors) { val = _val; neighbors = _neighbors; }
+};
+'''
+
+CPP_GRAPH = r'''
+static unordered_set<Node*> __GIN;
+static Node* __mkg(const vector<vector<int>>& adj) {
+    if (adj.empty()) return nullptr;
+    vector<Node*> ns; for (size_t i = 0; i < adj.size(); i++) ns.push_back(new Node((int)i + 1));
+    for (size_t i = 0; i < adj.size(); i++) for (int x : adj[i]) ns[i]->neighbors.push_back(ns[x - 1]);
+    for (Node* n : ns) __GIN.insert(n);
+    return ns[0];
+}
+static string __j(Node* n) {
+    if (!n) return "[]";
+    unordered_set<Node*> seen{n}; vector<Node*> q{n};
+    for (size_t i = 0; i < q.size() && q.size() < 100000; i++) for (Node* m : q[i]->neighbors) if (m && seen.insert(m).second) q.push_back(m);
+    for (Node* m : q) if (__GIN.count(m)) return __q("not a deep copy: the returned graph reuses nodes from the input");
+    sort(q.begin(), q.end(), [](Node* a, Node* b) { return a->val < b->val; });
+    string o = "[";
+    for (size_t i = 0; i < q.size(); i++) {
+        if (i) o += ",";
+        o += "[";
+        for (size_t k = 0; k < q[i]->neighbors.size(); k++) { if (k) o += ","; o += q[i]->neighbors[k] ? to_string(q[i]->neighbors[k]->val) : "null"; }
+        o += "]";
+    }
+    return o + "]";
 }
 '''
 
@@ -922,6 +1438,8 @@ class Cpp(Lang):
             return "%s{%s}" % (self.tname(t), ", ".join(self.lit(t[1], x) for x in v))
         if t[1] == "ListNode":
             return "__mkl(vector<int>{%s})" % ", ".join(str(x) for x in v)
+        if t[1] == "Node":
+            return "__mkg(vector<vector<int>>{%s})" % ", ".join("{%s}" % ", ".join(map(str, r)) for r in v)
         return "__mkt(vector<long long>{%s})" % ", ".join("__NUL" if x is None else str(x) for x in v)
 
     def node_comment(self, fn):
@@ -935,36 +1453,88 @@ class Cpp(Lang):
                   " *     TreeNode *right;\n *     TreeNode() : val(0), left(nullptr), right(nullptr) {}\n"
                   " *     TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}\n"
                   " *     TreeNode(int x, TreeNode *left, TreeNode *right) : val(x), left(left), right(right) {}\n * };\n */\n")
+        if _uses(fn, "Node"):
+            s += "/*\n// Definition for a Node.\n" + CPP_NODE + "*/\n\n"
         return s
 
     def ptype(self, t):
         return self.tname(t) + "&" if t[0] in ("arr", "list") else self.tname(t)
 
+    def _ps(self, params, design=False):
+        # LeetCode's design classes take strings and scalars by value, vectors by reference
+        return ", ".join("%s %s" % (self.ptype(p.t), p.name) for p in params if p.passed)
+
     def starter(self, fn):
+        if fn.design:
+            out = self.node_comment(fn) + "class %s {\npublic:\n" % fn.cls
+            if fn.roundtrip is None:
+                out += "    %s(%s) {\n        \n    }\n    \n" % (fn.cls, self._ps(fn.ctor.params))
+            out += "    \n".join("    %s %s(%s) {\n        \n    }\n" % ("void" if m.ret[0] == "void" else self.tname(m.ret), m.name, self._ps(m.params))
+                                for m in fn.mlist)
+            out += "};\n"
+            if fn.roundtrip:
+                expr = ", ".join(p.name for p in fn.P)
+                for m in fn.roundtrip:
+                    expr = "%s.%s(%s)" % (fn.cls.lower(), m.name, expr)
+                return out + "\n// Your %s object will be instantiated and called as such:\n// %s %s;\n// %s;\n" % (fn.cls, fn.cls, fn.cls.lower(), expr)
+            return out + "\n/**\n * Your %s object will be instantiated and called as such:\n * %s* obj = new %s(%s);\n */\n" % (
+                fn.cls, fn.cls, fn.cls, ", ".join(p.name for p in fn.ctor.params))
         ret = "void" if fn.out_arg is not None else self.tname(fn.ret)
-        ps = ", ".join("%s %s" % (self.ptype(t), n) for n, t, _ in fn.params)
-        return self.node_comment(fn) + "class Solution {\npublic:\n    %s %s(%s) {\n        \n    }\n};\n" % (ret, fn.name, ps)
+        return self.node_comment(fn) + "class Solution {\npublic:\n    %s %s(%s) {\n        \n    }\n};\n" % (ret, fn.name, self._ps(fn.P))
+
+    def _wrap(self, i, body):
+        return ('    { cout << "\\x1e" "BEGIN %d\\n" << flush;\n' % i +
+                "        try {\n" + body +
+                '            cout << "\\x1e" "END %d " << __t << " " << __out << "\\n" << flush;\n' % i +
+                '        } catch (const exception& __e) { cout << "\\x1e" "ERR %d " << __q(string("Exception: ") + __e.what()) << "\\n" << flush; }\n' % i +
+                '        catch (...) { cout << "\\x1e" "ERR %d " << __q("Unknown exception thrown") << "\\n" << flush; }\n    }\n' % i)
 
     def build(self, fn, code, cases):
         code = code.rstrip() + "\n"
         tests = []
         for i, args in enumerate(cases):
-            decls = "".join("            %s a%d = %s;\n" % (self.tname(t), k, self.lit(t, v))
-                            for k, ((_, t, _), v) in enumerate(zip(fn.params, args)))
-            call = "__sol.%s(%s)" % (fn.name, ", ".join("a%d" % k for k in range(len(fn.params))))
-            if fn.out_arg is not None:
-                call = "            %s;\n            auto& __r = a%d;\n" % (call, fn.out_arg)
+            if fn.is_ops:
+                ops, al = args
+                b = ["            auto __s = chrono::steady_clock::now();\n", '            string __out = "[null";\n',
+                     "            %s* __o = new %s(%s);\n" % (fn.cls, fn.cls, ", ".join(self.lit(p.t, v) for p, v in zip(fn.ctor.params, al[0])))]
+                for k, (op, a) in enumerate(zip(ops[1:], al[1:])):
+                    m = fn.methods[op]
+                    decl = "".join("            %s __v%d_%d = %s;\n" % (self.tname(p.t), k, j, self.lit(p.t, v))
+                                   for j, (p, v) in enumerate(zip(m.params, a)))
+                    call = "__o->%s(%s)" % (op, ", ".join("__v%d_%d" % (k, j) for j in range(len(m.params))))
+                    if m.ret[0] == "void":
+                        b.append('%s            %s; __out += ",null";\n' % (decl, call))
+                    else:
+                        b.append('%s            __out += ","; __out += __j(%s);\n' % (decl, call))
+                b.append('            __out += "]";\n            string __t = __ms(__s);\n')
+                tests.append(self._wrap(i, "".join(b)))
+                continue
+            decls, after = "", ""
+            for k, (p, v) in enumerate(zip(fn.P, args)):
+                if p.role == "nodeIn":
+                    decls += "            TreeNode* a%d = __find(a%d, %d);\n" % (k, p.target_idx, v)
+                else:
+                    decls += "            %s a%d = %s;\n" % (self.tname(p.value_type), k, self.lit(p.value_type, v))
+                if p.role == "cycle":
+                    after += "            __cyc(a%d, a%d);\n" % (p.target_idx, k)
+            argl = ", ".join("a%d" % k for k, _ in fn.call_params)
+            if fn.roundtrip:
+                call, prev = "", argl
+                for j, m in enumerate(fn.roundtrip):
+                    call += "            %s __c%d; auto __x%d = __c%d.%s(%s);\n" % (fn.cls, j, j, j, m.name, prev)
+                    prev = "__x%d" % j
+                call += "            auto& __r = %s;\n" % prev
+            elif fn.out_arg is not None:
+                call = "            __sol.%s(%s);\n            auto& __r = a%d;\n" % (fn.name, argl, fn.out_arg)
             else:
-                call = "            auto __r = %s;\n" % call
-            tests.append(
-                '    { cout << "\\x1e" "BEGIN %d\\n" << flush;\n' % i +
-                "        try {\n" + decls +
-                "            Solution __sol;\n            auto __s = chrono::steady_clock::now();\n" + call +
-                "            string __t = __ms(__s);\n"
-                '            cout << "\\x1e" "END %d " << __t << " " << __j(__r) << "\\n" << flush;\n' % i +
-                '        } catch (const exception& __e) { cout << "\\x1e" "ERR %d " << __q(string("Exception: ") + __e.what()) << "\\n" << flush; }\n' % i +
-                '        catch (...) { cout << "\\x1e" "ERR %d " << __q("Unknown exception thrown") << "\\n" << flush; }\n    }\n' % i)
-        src = CPP_PRELUDE + code + CPP_HARNESS.replace("%TESTS%", "".join(tests))
+                call = "            auto __r = __sol.%s(%s);\n" % (fn.name, argl)
+            tests.append(self._wrap(i, decls + after +
+                                    ("" if fn.roundtrip else "            Solution __sol;\n") +
+                                    "            auto __s = chrono::steady_clock::now();\n" + call +
+                                    "            string __t = __ms(__s);\n            string __out = __j(__r);\n"))
+        graph = _uses(fn, "Node")
+        pre = CPP_PRELUDE.replace('#line 1 "solution.cpp"', (CPP_NODE if graph else "") + '#line 1 "solution.cpp"')
+        src = pre + code + CPP_HARNESS.replace("%TESTS%", "".join(tests)).replace("%GRAPH%", CPP_GRAPH if graph else "")
         cmd = ["g++", "-std=c++17", "-O2", "-pipe"]
         if os.path.exists(os.path.join(self.PCH_DIR, "bits", "stdc++.h.gch")):
             cmd += ["-I", self.PCH_DIR]
@@ -1079,6 +1649,32 @@ func __mkt(a []interface{}) *TreeNode {
 	}
 	return root
 }
+func __cyc(h *ListNode, pos int) {
+	if pos < 0 || h == nil {
+		return
+	}
+	ns := []*ListNode{}
+	for h != nil {
+		ns = append(ns, h)
+		h = h.Next
+	}
+	ns[len(ns)-1].Next = ns[pos]
+}
+func __find(r *TreeNode, v int) *TreeNode {
+	st := []*TreeNode{r}
+	for len(st) > 0 {
+		n := st[len(st)-1]
+		st = st[:len(st)-1]
+		if n == nil {
+			continue
+		}
+		if n.Val == v {
+			return n
+		}
+		st = append(st, n.Left, n.Right)
+	}
+	panic(fmt.Sprint("no node with value ", v, " in the tree"))
+}
 func __panic(i int, r interface{}) {
 	msg := fmt.Sprint("panic: ", r)
 	for _, line := range strings.Split(string(debug.Stack()), "\n") {
@@ -1087,6 +1683,63 @@ func __panic(i int, r interface{}) {
 		}
 	}
 	fmt.Print("\x1eERR " + strconv.Itoa(i) + " " + __q(msg) + "\n")
+}
+'''
+
+GO_GRAPH = r'''
+var __GIN = map[*Node]bool{}
+
+func __mkg(adj [][]int) *Node {
+	if len(adj) == 0 {
+		return nil
+	}
+	ns := make([]*Node, len(adj))
+	for i := range adj {
+		ns[i] = &Node{Val: i + 1}
+	}
+	for i, nb := range adj {
+		for _, x := range nb {
+			ns[i].Neighbors = append(ns[i].Neighbors, ns[x-1])
+		}
+	}
+	for _, n := range ns {
+		__GIN[n] = true
+	}
+	return ns[0]
+}
+func __jg(n *Node) string {
+	if n == nil {
+		return "[]"
+	}
+	seen := map[*Node]bool{n: true}
+	q := []*Node{n}
+	for i := 0; i < len(q) && len(q) < 100000; i++ {
+		for _, m := range q[i].Neighbors {
+			if m != nil && !seen[m] {
+				seen[m] = true
+				q = append(q, m)
+			}
+		}
+	}
+	for _, m := range q {
+		if __GIN[m] {
+			return __q("not a deep copy: the returned graph reuses nodes from the input")
+		}
+	}
+	sort.Slice(q, func(a, b int) bool { return q[a].Val < q[b].Val })
+	parts := make([]string, len(q))
+	for i, c := range q {
+		nb := make([]string, len(c.Neighbors))
+		for k, m := range c.Neighbors {
+			if m == nil {
+				nb[k] = "null"
+			} else {
+				nb[k] = strconv.Itoa(m.Val)
+			}
+		}
+		parts[i] = "[" + strings.Join(nb, ",") + "]"
+	}
+	return "[" + strings.Join(parts, ",") + "]"
 }
 '''
 
@@ -1120,6 +1773,8 @@ class Go(Lang):
             return "%s{%s}" % (self.tname(t), ", ".join(self.lit(t[1], x) for x in v))
         if t[1] == "ListNode":
             return "__mkl([]int{%s})" % ", ".join(str(x) for x in v)
+        if t[1] == "Node":
+            return "__mkg([][]int{%s})" % ", ".join("{%s}" % ", ".join(map(str, r)) for r in v)
         return "__mkt([]interface{}{%s})" % ", ".join("nil" if x is None else str(x) for x in v)
 
     def node_comment(self, fn):
@@ -1129,12 +1784,40 @@ class Go(Lang):
         if _uses(fn, "TreeNode"):
             s += ("/**\n * Definition for a binary tree node.\n * type TreeNode struct {\n *     Val int\n"
                   " *     Left *TreeNode\n *     Right *TreeNode\n * }\n */\n")
+        if _uses(fn, "Node"):
+            s += "/**\n * Definition for a Node.\n * type Node struct {\n *     Val int\n *     Neighbors []*Node\n * }\n */\n\n"
         return s
 
+    def _ps(self, params):
+        return ", ".join("%s %s" % (p.name, self.tname(p.t)) for p in params if p.passed)
+
     def starter(self, fn):
-        ps = ", ".join("%s %s" % (n, self.tname(t)) for n, t, _ in fn.params)
+        if fn.design:
+            recv = "codec" if fn.roundtrip else "this"
+            out = self.node_comment(fn) + "type %s struct {\n    \n}\n\n" % fn.cls
+            if fn.roundtrip is None:
+                out += "\nfunc Constructor(%s) %s {\n    \n}\n\n" % (self._ps(fn.ctor.params), fn.cls)
+            for m in fn.mlist:
+                ret = "" if m.ret[0] == "void" else " " + self.tname(m.ret)
+                out += "\nfunc (%s *%s) %s(%s)%s {\n    \n}\n\n" % (recv, fn.cls, _cap(m.name), self._ps(m.params), ret)
+            if fn.roundtrip:
+                expr = ", ".join(p.name for p in fn.P)
+                for m in fn.roundtrip:
+                    expr = "%s.%s(%s)" % (recv, _cap(m.name), expr)
+                return out + "\n/**\n * Your %s object will be instantiated and called as such:\n * var %s %s\n * %s\n */\n" % (
+                    fn.cls, recv, fn.cls, expr)
+            return out + "\n/**\n * Your %s object will be instantiated and called as such:\n * obj := Constructor(%s);\n */\n" % (
+                fn.cls, ", ".join(p.name for p in fn.ctor.params))
         ret = "" if fn.out_arg is not None else " " + self.tname(fn.ret)
-        return self.node_comment(fn) + "func %s(%s)%s {\n    \n}\n" % (fn.name, ps, ret)
+        return self.node_comment(fn) + "func %s(%s)%s {\n    \n}\n" % (fn.name, self._ps(fn.P), ret)
+
+    def ser(self, t, expr):
+        return ("__jg(%s)" if t == ("node", "Node") else "__j(%s)") % expr
+
+    def _wrap(self, i, body):
+        return ("func __t%d() {\n" % i + '\tfmt.Print("\\x1eBEGIN %d\\n")\n' % i +
+                "\tdefer func() {\n\t\tif r := recover(); r != nil {\n\t\t\t__panic(%d, r)\n\t\t}\n\t}()\n" % i +
+                body + '\tfmt.Print("\\x1eEND %d " + strconv.FormatFloat(__ms, \'f\', 3, 64) + " " + __out + "\\n")\n}\n' % i)
 
     @staticmethod
     def extract_imports(code):
@@ -1181,23 +1864,47 @@ class Go(Lang):
         rt = fn.result_type
         tests = []
         for i, args in enumerate(cases):
-            decls = "".join("\tvar a%d %s = %s\n" % (k, self.tname(t), self.lit(t, v))
-                            for k, ((_, t, _), v) in enumerate(zip(fn.params, args)))
-            call = "%s(%s)" % (fn.name, ", ".join("a%d" % k for k in range(len(fn.params))))
-            if fn.out_arg is not None:
-                call = "\t%s\n\t__r := a%d\n" % (call, fn.out_arg)
+            if fn.is_ops:
+                ops, al = args
+                body = ['\t__s := time.Now()\n\t__b := []string{"null"}\n',
+                        "\t__o := Constructor(%s)\n" % ", ".join(self.lit(p.t, v) for p, v in zip(fn.ctor.params, al[0]))]
+                for op, a in zip(ops[1:], al[1:]):
+                    m = fn.methods[op]
+                    call = "__o.%s(%s)" % (_cap(op), ", ".join(self.lit(p.t, v) for p, v in zip(m.params, a)))
+                    if m.ret[0] == "void":
+                        body.append('\t%s\n\t__b = append(__b, "null")\n' % call)
+                    else:
+                        body.append("\t__b = append(__b, %s)\n" % self.ser(m.ret, call))
+                body.append('\t__out := "[" + strings.Join(__b, ",") + "]"\n'
+                            "\t__ms := float64(time.Since(__s).Nanoseconds()) / 1e6\n")
+                tests.append(self._wrap(i, "".join(body)))
+                continue
+            decls, after = "", ""
+            for k, (p, v) in enumerate(zip(fn.P, args)):
+                if p.role == "nodeIn":
+                    decls += "\tvar a%d *TreeNode = __find(a%d, %d)\n" % (k, p.target_idx, v)
+                else:
+                    decls += "\tvar a%d %s = %s\n" % (k, self.tname(p.value_type), self.lit(p.value_type, v))
+                if p.role == "cycle":
+                    after += "\t__cyc(a%d, a%d)\n" % (p.target_idx, k)
+            argl = ", ".join("a%d" % k for k, _ in fn.call_params)
+            if fn.roundtrip:
+                call, prev = "", argl
+                for j, m in enumerate(fn.roundtrip):
+                    call += "\t__c%d := %s{}\n\t__x%d := __c%d.%s(%s)\n" % (j, fn.cls, j, j, _cap(m.name), prev)
+                    prev = "__x%d" % j
+                call += "\t__r := %s\n" % prev
+            elif fn.out_arg is not None:
+                call = "\t%s(%s)\n\t__r := a%d\n" % (fn.name, argl, fn.out_arg)
             else:
-                call = "\t__r := %s\n" % call
-            ser = "__j(__r)"
-            tests.append(
-                "func __t%d() {\n" % i +
-                '\tfmt.Print("\\x1eBEGIN %d\\n")\n' % i +
-                "\tdefer func() {\n\t\tif r := recover(); r != nil {\n\t\t\t__panic(%d, r)\n\t\t}\n\t}()\n" % i +
-                decls + "\t__s := time.Now()\n" + call +
-                "\t__ms := float64(time.Since(__s).Nanoseconds()) / 1e6\n" +
-                '\tfmt.Print("\\x1eEND %d " + strconv.FormatFloat(__ms, \'f\', 3, 64) + " " + %s + "\\n")\n}\n' % (i, ser))
+                call = "\t__r := %s(%s)\n" % (fn.name, argl)
+            tests.append(self._wrap(i, decls + after + "\t__s := time.Now()\n" + call +
+                                    "\t__ms := float64(time.Since(__s).Nanoseconds()) / 1e6\n"
+                                    "\t__out := %s\n" % self.ser(rt, "__r")))
         main = "func main() {\n" + "".join("\t__t%d()\n" % i for i in range(len(cases))) + "}\n"
-        src = head + code + GO_HARNESS + "".join(tests) + main
+        if _uses(fn, "Node"):
+            head = head.replace("\n//line solution.go:1\n", "type Node struct {\n\tVal       int\n\tNeighbors []*Node\n}\n\n//line solution.go:1\n")
+        src = head + code + GO_HARNESS + (GO_GRAPH if _uses(fn, "Node") else "") + "".join(tests) + main
         return Program({"main.go": src}, ["./prog"], compile=["go", "build", "-o", "prog", "main.go"])
 
 
@@ -1284,6 +1991,18 @@ fn __mkt(v: Vec<Option<i32>>) -> __Tree {
     }
     Some(root)
 }
+fn __find(r: &__Tree, v: i32) -> __Tree {
+    let mut st: Vec<__Tree> = vec![r.clone()];
+    while let Some(n) = st.pop() {
+        if let Some(rc) = n {
+            if rc.borrow().val == v { return Some(rc.clone()); }
+            let b = rc.borrow();
+            st.push(b.left.clone());
+            st.push(b.right.clone());
+        }
+    }
+    panic!("no node with value {} in the tree", v);
+}
 static __PANIC: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 fn __emit(s: String) { use std::io::Write; let mut o = std::io::stdout(); o.write_all(s.as_bytes()).ok(); o.flush().ok(); }
 fn __run(i: usize, f: fn() -> (f64, String)) {
@@ -1315,6 +2034,10 @@ class Rust(Lang):
         if t[1] == "ListNode":
             return "Option<Box<ListNode>>"
         return "Option<Rc<RefCell<TreeNode>>>"
+
+    def supports(self, fn):
+        # Box-based lists can't hold a cycle and LeetCode has no Rust graph Node either
+        return not (_uses(fn, "Node") or any(p.role == "cycle" for p in fn.P))
 
     def full(self, t):
         return self.tname(t).replace("Rc<RefCell<TreeNode>>", "std::rc::Rc<std::cell::RefCell<TreeNode>>")
@@ -1353,25 +2076,73 @@ class Rust(Lang):
         return s
 
     def starter(self, fn):
+        if fn.design:
+            out = self.node_comment(fn) + "struct %s {\n\n}\n\n\n" % fn.cls
+            out += ("/** \n * `&self` means the method takes an immutable reference.\n"
+                    " * If you need a mutable reference, change it to `&mut self` instead.\n */\nimpl %s {\n" % fn.cls)
+            out += "\n    fn new(%s) -> Self {\n        \n    }\n" % ", ".join("%s: %s" % (snake(p.name), self.tname(p.t)) for p in fn.ctor.params)
+            for m in fn.mlist:
+                ps = ", ".join(["&mut self" if m.mut else "&self"] + ["%s: %s" % (snake(p.name), self.tname(p.t)) for p in m.params])
+                ret = "" if m.ret[0] == "void" else " -> " + self.tname(m.ret)
+                out += "    \n    fn %s(%s)%s {\n        \n    }\n" % (snake(m.name), ps, ret)
+            out += "}\n"
+            if fn.roundtrip:
+                expr = ", ".join(snake(p.name) for p in fn.P)
+                for m in fn.roundtrip:
+                    expr = "obj.%s(%s)" % (snake(m.name), expr)
+                return out + "\n/**\n * Your %s object will be instantiated and called as such:\n * let obj = %s::new();\n * let ans = %s;\n */\n" % (
+                    fn.cls, fn.cls, expr)
+            return out + "\n/**\n * Your %s object will be instantiated and called as such:\n * let obj = %s::new(%s);\n */\n" % (
+                fn.cls, fn.cls, ", ".join(snake(p.name) for p in fn.ctor.params))
         ps = []
-        for k, (n, t, _) in enumerate(fn.params):
-            ty = self.tname(t)
-            ps.append("%s: %s" % (snake(n), "&mut " + ty if k == fn.out_arg else ty))
+        for k, p in enumerate(fn.P):
+            if not p.passed:
+                continue
+            ty = self.tname(p.t)
+            ps.append("%s: %s" % (snake(p.name), "&mut " + ty if k == fn.out_arg else ty))
         ret = "" if fn.out_arg is not None else " -> " + self.tname(fn.ret)
         return self.node_comment(fn) + "impl Solution {\n    pub fn %s(%s)%s {\n        \n    }\n}\n" % (snake(fn.name), ", ".join(ps), ret)
 
     def build(self, fn, code, cases):
         code = re.sub(r"(?m)^\s*(pub\s+)?struct\s+Solution\s*;\s*$", "", code).rstrip() + "\n"
+        if _uses(fn, "Node") or any(p.role == "cycle" for p in fn.P):
+            raise ValueError("Rust isn't available for this problem (LeetCode doesn't offer it either).")
         tests, runs = [], []
         for i, args in enumerate(cases):
-            decls = "".join("    let mut a%d: %s = %s;\n" % (k, self.full(t), self.lit(t, v))
-                            for k, ((_, t, _), v) in enumerate(zip(fn.params, args)))
-            argl = ", ".join(("&mut a%d" if k == fn.out_arg else "a%d") % k for k in range(len(fn.params)))
-            call = "Solution::%s(%s)" % (snake(fn.name), argl)
-            if fn.out_arg is not None:
-                call = "    %s;\n    let __ms = __s.elapsed().as_secs_f64() * 1000.0;\n    let __r = a%d;\n" % (call, fn.out_arg)
+            if fn.is_ops:
+                ops, al = args
+                b = ['    let __s = std::time::Instant::now();\n    let mut __b: Vec<String> = vec!["null".to_string()];\n',
+                     "    let mut __o = %s::new(%s);\n" % (fn.cls, ", ".join(self.lit(p.t, v) for p, v in zip(fn.ctor.params, al[0])))]
+                for op, a in zip(ops[1:], al[1:]):
+                    m = fn.methods[op]
+                    call = "__o.%s(%s)" % (snake(op), ", ".join(self.lit(p.t, v) for p, v in zip(m.params, a)))
+                    if m.ret[0] == "void":
+                        b.append('    %s; __b.push("null".to_string());\n' % call)
+                    else:
+                        b.append("    __b.push((%s).j());\n" % call)
+                b.append('    let __ms = __s.elapsed().as_secs_f64() * 1000.0;\n    (__ms, format!("[{}]", __b.join(",")))\n')
+                tests.append("fn __t%d() -> (f64, String) {\n%s}\n" % (i, "".join(b)))
+                runs.append("        __run(%d, __t%d);\n" % (i, i))
+                continue
+            decls = ""
+            for k, (p, v) in enumerate(zip(fn.P, args)):
+                if p.role == "nodeIn":
+                    decls += "    let mut a%d: __Tree = __find(&a%d, %d);\n" % (k, p.target_idx, v)
+                else:
+                    decls += "    let mut a%d: %s = %s;\n" % (k, self.full(p.value_type), self.lit(p.value_type, v))
+            argl = ", ".join(("&mut a%d" if k == fn.out_arg else "a%d") % k for k, _ in fn.call_params)
+            if fn.roundtrip:
+                call, prev = "", argl
+                for j, m in enumerate(fn.roundtrip):
+                    call += "    let __x%d = %s::new().%s(%s);\n" % (j, fn.cls, snake(m.name), prev)
+                    prev = "__x%d" % j
+                call += "    let __r = %s;\n    let __ms = __s.elapsed().as_secs_f64() * 1000.0;\n" % prev
             else:
-                call = "    let __r = %s;\n    let __ms = __s.elapsed().as_secs_f64() * 1000.0;\n" % call
+                call = "Solution::%s(%s)" % (snake(fn.name), argl)
+                if fn.out_arg is not None:
+                    call = "    %s;\n    let __ms = __s.elapsed().as_secs_f64() * 1000.0;\n    let __r = a%d;\n" % (call, fn.out_arg)
+                else:
+                    call = "    let __r = %s;\n    let __ms = __s.elapsed().as_secs_f64() * 1000.0;\n" % call
             tests.append("fn __t%d() -> (f64, String) {\n%s    let __s = std::time::Instant::now();\n%s    (__ms, __r.j())\n}\n"
                          % (i, decls, call))
             runs.append("        __run(%d, __t%d);\n" % (i, i))

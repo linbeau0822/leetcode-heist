@@ -1,0 +1,40 @@
+{
+ "id": "house-robber-ii",
+ "title": "House Robber II",
+ "difficulty": "Medium",
+ "topic": "1-D Dynamic Programming",
+ "description": "Same rules as House Robber, but the houses stand in a **circle**: the first and last house are neighbors. Return the most you can rob without hitting two adjacent houses.",
+ "constraints": [
+  "1 <= nums.length <= 100",
+  "0 <= nums[i] <= 1000"
+ ],
+ "hints": [
+  "You can't rob both the first and the last house.",
+  "Solve the straight-line version twice: without the first house, and without the last."
+ ],
+ "function": {
+  "name": "rob",
+  "params": [
+   {
+    "name": "nums",
+    "type": "int[]"
+   }
+  ],
+  "returns": "int"
+ },
+ "leetcode": "house-robber-ii",
+ "examples": 3,
+ "order": 45,
+ "tests": [
+  {"args":[[2,3,2]],"expected":3},
+  {"args":[[1,2,3,1]],"expected":4},
+  {"args":[[1,2,3]],"expected":3},
+  {"args":[[7]],"expected":7},
+  {"args":[[1,5]],"expected":5},
+  {"args":[[200,3,140,20,10]],"expected":340},
+  {"args":[[0,0]],"expected":0},
+  {"args":[[46,700,979,504,389,84,223,690,1,724]],"expected":2782},
+  {"args":[[228,763,405,475,506,281,31,212,459,988,890,467,650,701,817,974,664,255,183,346,795,222,372,183,387,53,101,621,858,624,901,852,358,236,326,32,560,797,285,237,148,129,157,757,870,12,187,730,734,662,879,156,446,727,47,572,198,390,39,429,904,522,111,852,122,227,119,571,2,315,182,511,192,377,720,877,415,768,907,606,165,760,443,901,620,925,643,953,867,381,854,323,801,61,537,807,701,185,674,263]],"expected":27991},
+  {"args":[[362,459,668,76,714,961,240,638,654,25,700,820,943,862,431,836,68,249,62,90,380,800,791,135,617,583,768,62,915,267,888,623,798,502,30,152,20,888,661,406,477,136,191,554,438,999,247,6,753,988,944,144,767,244,332,876,415,501,838,792,921,963,919,704,975,167,644,492,673,93,765,2,625,232,390,302,984,611,528,576,863,435,495,529,767,291,216,261,198,37,172,121,712,567,76,559,446,244,583,502]],"expected":29880}
+ ]
+}

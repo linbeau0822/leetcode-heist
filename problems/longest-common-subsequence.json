@@ -1,0 +1,42 @@
+{
+ "id": "longest-common-subsequence",
+ "title": "Longest Common Subsequence",
+ "difficulty": "Medium",
+ "topic": "2-D Dynamic Programming",
+ "description": "Return the length of the longest sequence of characters that appears, in order but not necessarily contiguously, in both `text1` and `text2`.",
+ "constraints": [
+  "1 <= text1.length, text2.length <= 1000",
+  "Lowercase English letters only"
+ ],
+ "hints": [
+  "dp[i][j] = dp[i-1][j-1] + 1 if the characters match, otherwise max(dp[i-1][j], dp[i][j-1])."
+ ],
+ "function": {
+  "name": "longestCommonSubsequence",
+  "params": [
+   {
+    "name": "text1",
+    "type": "string"
+   },
+   {
+    "name": "text2",
+    "type": "string"
+   }
+  ],
+  "returns": "int"
+ },
+ "leetcode": "longest-common-subsequence",
+ "examples": 3,
+ "order": 54,
+ "tests": [
+  {"args":["abcde","ace"],"expected":3},
+  {"args":["abc","abc"],"expected":3},
+  {"args":["abc","def"],"expected":0},
+  {"args":["a","a"],"expected":1},
+  {"args":["a","b"],"expected":0},
+  {"args":["bsbininm","jmjkbkjkv"],"expected":1},
+  {"args":["oxcpqrsvwf","shmtulqrypy"],"expected":2},
+  {"args":["dadcabacdabbaccddcdbccdccccaaaccbcdbacccaacbadbaabadcbbdcccbdbcccaadcadaacaacbcdaddccaddacadadbcbada","accaddddbcacbcbabbdbddbdddcaccbabddbccaacbdbcacbdaadcdacadadacabccbbdcacbacaccca"],"expected":54},
+  {"args":["bcdbdddbcccacdcbdbacbadababbbdcbbdacadcbcbbbbaaaccbccabccadbbbcdabcacabdbcacdcccccbacabccdadcbcdabdbdccbacccadccbccabbbadcbbbdbbbbcbdcccadcadcaadbcbbaddcadbccdadbddcdbbdabcabdabaadcadccdbcdadbabbdbbbbbbdbacaaaabcddcbcccdbbcdbcbbaaadbbbabbdccbddcaaddbdbaacbcbabdcadcacacccdaadccdadcaadaadbdacdcbcdcbcabccddbcccbaaabdadbadcadcdbcabddccaabdddccacbbddcbcdcdbdddcdbacdcdbcbaaacbadbdccdbbddcbbadabacdbdcaabdadcaabbdcbddacabcaccdbacbaacbdbaabbdbcdaccbbddacaddbaddcdcabbdbbbbcddddccbabbbaccdcdbbaaddccadbcddbdbbbbabadaccabdbccacaddcdcbdbaaadabcdaabbcccacddaacacdcdbbadaaccddbaabcdbdbcbcdabddbaacabababcacdcbbcbbabbadcdcdccdbababcaacbcbccdbabadccbaddbabcaacadbddddcaabcddccbacddbabdaaddcbacbcdcaddababccddadccdacdcbabdbabcaacaaccabcddccdaabdbdcbbacddacdccbbaddcbcbcbcbbabccbdacdccddabccdcabdcabcdcccbdabbbdcdbdbdccddcbddcbacaaddccbbdccaccadccdacbdabacccbcddadbcdabbdadabbdbccabcdcdaddcaadaaaacbacbcabbdbdddbbcdcccacbccabacbdcdcccddbddbccbcdabccdbbddcbccabcbbcdadcbdbaacbdbbbccbddbccadcbadacabbcdcbdbbccbabcabc","cacaabcdaabcbdbdcbcbdcdbaadbbabdacaddccccabbbaddaccadcacccaacacdaacbdbddcbcdbdacbbcbaaccccbcbdcbdadacbdcbbcbadacbcdbabdbacaabaccbcbdbcdbdddbcacadddadbccbbdbbaadadadbbbabddccbadcdbaacbccabdababdbbbcbaccccbcaadacaacbaddcabbcbaabbadcbbbbddcddcaccbddcddbcadacdddbdaccabbdddccddbddbcdbabbdbbccbbdcccbdccbdadadaaddbaabadbbccccbddddabcbdbccbbbcccaaccbbbbdcdcbcbcadcaccdbbcabcbdabcaaccccddbccabbdbbdadbbccadbacdddbbcaccbabcbacdbacbcaabcdbababddaaabcccdcbaabcaabbcdcbabddbabcdbbdbcccccdcbbcabbbbcbcdadadcaaccbddcbdbbcaaaddbaaaadddababbdbbaaabdbadcbadcabbbdadbbcdbadacbabaaaaaaccdaddbbbbcbdaccdcaccdacababdaacddcabddbcdabbbaaabdbdbbbacbaddcbcbacddacbdbdccbbaaabdaddcddbbdbdbacbddbdbbbacbaddbbabdddccccdcddadbbabccbbdcabddababcbddaadbcdcaadbbbbcdbbacccccbcbdabccbdcbdbbdddbbdabcddcbadaddcabdccbbcbbdcbdaccdccccdcacdcbdcdcbcbdacbaabdddabababacbbbbdabddabcccabdcacbcababbabdcacdaaacddbabddbdaaddbcddbbcabaaadbcdcadaacdbacacddbccbccbcbcacbabccdbaacdcadacbbabdbdbccdcddcccacddacbaddcdabbbcccabcbbdbddaabdaaabdbdddca"],"expected":651}
+ ]
+}

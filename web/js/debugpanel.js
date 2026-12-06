@@ -135,7 +135,10 @@ export class DebugPanel {
       if (t.error) h += `<span class="bad">Crashed:</span>\n${esc(t.error)}`;
       else if ('got' in t) {
         h += `Returned <b>${fmt(t.got)}</b>`;
-        if ('expected' in t) h += JSON.stringify(t.got) === JSON.stringify(t.expected) ? ' <span class="good">✓ matches expected</span>' : ` <span class="bad">expected ${fmt(t.expected)}</span> <span class="muted">(order may not matter for this problem)</span>`;
+        if ('expected' in t) {
+          const pass = 'pass' in t ? t.pass : JSON.stringify(t.got) === JSON.stringify(t.expected);
+          h += pass ? ' <span class="good">✓ correct</span>' : ` <span class="bad">expected ${fmt(t.expected)}</span>`;
+        }
       }
     } else if (!this.stale && !t.truncated) {
       h += `<span class="muted">Recorded ${n} steps on ${t.args ? esc(this.m.argsText(t.args)) : 'this input'}. Click line numbers to set breakpoints.</span>`;

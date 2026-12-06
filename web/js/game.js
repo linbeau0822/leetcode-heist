@@ -10,6 +10,12 @@ const NPC_COLORS = [P.silver, P.blue, P.red, P.orange, P.teal, P.lavender, P.whi
 const HAIR = [P.wine, P.ink, P.brown, P.orange, P.black, P.cream];
 const FIREWORK = [P.yellow, P.pink, P.blue, P.green, P.orange, P.white, P.red, P.lime];
 
+// Short district names for the map, so labels fit inside narrow districts
+const MAP_LABEL = { 'Arrays & Hashing': 'Arrays', 'Two Pointers': 'Pointers', 'Sliding Window': 'Sliding', 'Binary Search': 'B-Search',
+  'Linked List': 'Link List',
+  'Backtracking': 'Backtrack', '1-D Dynamic Programming': '1-D DP', '2-D Dynamic Programming': '2-D DP',
+  'Bit Manipulation': 'Bits', 'Math & Geometry': 'Math' };
+
 export class Game {
   constructor(canvas, minimap, world, hooks) {
     this.c = canvas; this.ctx = canvas.getContext('2d');
@@ -660,13 +666,13 @@ export class Game {
     }
     if (labels) {
       for (const d of w.districts) {
-        const lines = wrapText(d.name, mx(d.rect.x + d.rect.w - ROAD) - mx(d.rect.x + ROAD) );
-        const cx = mx(d.rect.x + d.rect.w / 2), y0 = my(d.rect.y + ROAD / 2) + 2;
-        lines.forEach((ln, i) => {
-          const tw = ln.length * 6;
-          x.fillStyle = P.black; x.fillRect(cx - (tw >> 1) - 2, y0 + i * 9 - 1, tw + 3, 10);
-          drawText(x, ln, cx, y0 + i * 9, d.color, { align: 'center', shadow: null });
-        });
+        // one short line on the road above the district, where no building marker can cover it
+        const avail = mx(d.rect.x + d.rect.w - ROAD / 2) - mx(d.rect.x + ROAD / 2), maxc = Math.max(3, Math.floor(avail / 6));
+        let ln = (MAP_LABEL[d.name] || d.name).toUpperCase();
+        if (ln.length > maxc) ln = ln.slice(0, maxc);
+        const cx = mx(d.rect.x + d.rect.w / 2), y0 = my(d.rect.y) - 3, tw = ln.length * 6;
+        x.fillStyle = P.black; x.fillRect(cx - (tw >> 1) - 2, y0 - 2, tw + 3, 10);
+        drawText(x, ln, cx, y0, d.color, { align: 'center', shadow: null });
       }
     }
     cv.L = L;

@@ -207,6 +207,20 @@ input[type=text], .new-player input, .custom textarea { flex: 1; background: var
 .stat { background: var(--black); border: 4px solid var(--slate); padding: 4px 12px; min-width: 120px; }
 .stat b { display: flex; align-items: center; gap: 6px; font-size: 32px; line-height: 40px; color: var(--yellow); }
 .stat span { color: var(--silver); text-transform: uppercase; }
+.safe-lc { padding: 8px 16px; border-bottom: 4px solid var(--white); background: var(--midnight); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.safe-lc .lc-title { color: var(--orange); }
+.safe-lc input { background: var(--black); color: var(--white); border: 4px solid var(--slate); padding: 2px 8px; font: inherit; width: 220px; }
+.safe-lc input:focus { outline: none; border-color: var(--yellow); }
+.safe-lc input[type=checkbox] { width: auto; }
+.safe-lc .err:empty { display: none; }
+.safe-lc details { flex-basis: 100%; color: var(--silver); }
+.safe-lc details summary { cursor: pointer; color: var(--blue); }
+.safe-lc .err { color: var(--red); flex-basis: 100%; }
+.safe-lc label.tog { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.lc-badge { margin-left: 6px; padding: 0 4px; border: 2px solid currentColor; }
+.lc-accepted { color: var(--green); } .lc-rejected, .lc-error { color: var(--red); }
+.lc-queued, .lc-submitting { color: var(--yellow); } .lc-skipped { color: var(--silver); }
+.lc-line { padding: 4px 12px; background: var(--black); border-bottom: 4px solid var(--navy); white-space: pre-wrap; }
 .safe-main { flex: 1; display: grid; grid-template-columns: 360px 1fr; min-height: 0; }
 .safe-list { overflow: auto; border-right: 4px solid var(--white); padding: 8px; background: var(--midnight); }
 .safe-view { display: flex; flex-direction: column; min-height: 0; padding: 0; }
