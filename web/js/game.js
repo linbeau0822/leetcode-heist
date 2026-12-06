@@ -55,6 +55,9 @@ export class Game {
     const tile = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); return this.b.createPattern(c, 'repeat'); };
     this.grass = tile(8, 8, (x) => { x.fillStyle = P.forest; x.fillRect(0, 0, 8, 8); x.fillStyle = P.jade; [[1, 1], [5, 3], [2, 6], [6, 7], [4, 0]].forEach(([a, b]) => x.fillRect(a, b, 1, 1)); x.fillStyle = P.teal; [[3, 4], [7, 1], [0, 5]].forEach(([a, b]) => x.fillRect(a, b, 1, 1)); });
     this.walk = tile(8, 8, (x) => { x.fillStyle = P.slate; x.fillRect(0, 0, 8, 8); x.fillStyle = P.plumgray; x.fillRect(0, 7, 8, 1); x.fillRect(7, 0, 1, 8); x.fillStyle = P.tan; x.fillRect(0, 0, 1, 1); });
+    this.grime = tile(4, 4, (x) => { x.fillStyle = P.black; x.fillRect(0, 0, 1, 1); x.fillRect(2, 2, 1, 1); x.fillRect(3, 0, 1, 1); });
+    this.dirt = tile(4, 4, (x) => { x.fillStyle = P.ink; x.fillRect(0, 0, 4, 4); x.fillStyle = P.black; x.fillRect(0, 0, 1, 1); x.fillRect(2, 2, 1, 1); x.fillRect(1, 3, 1, 1); x.fillRect(3, 1, 1, 1); });
+    this.lawn = tile(8, 8, (x) => { x.fillStyle = P.green; x.fillRect(0, 0, 8, 8); x.fillStyle = P.lime; [[1, 2], [5, 6], [6, 1], [2, 5]].forEach(([a, b]) => x.fillRect(a, b, 1, 1)); x.fillStyle = P.jade; [[3, 0], [0, 6], [7, 4]].forEach(([a, b]) => x.fillRect(a, b, 1, 1)); });
     this.lot = tile(8, 8, (x) => { x.fillStyle = P.midnight; x.fillRect(0, 0, 8, 8); x.fillStyle = P.navy; x.fillRect(3, 3, 1, 1); });
   }
   makeTraffic() {
@@ -324,7 +327,7 @@ export class Game {
     this.ox = Math.round(this.cam.x * S) - (bw >> 1) + (sh ? Math.round((Math.random() - 0.5) * sh) : 0);
     this.oy = Math.round(this.cam.y * S) - (bh >> 1) + (sh ? Math.round((Math.random() - 0.5) * sh) : 0);
     const align = new DOMMatrix().translate(-this.ox, -this.oy);
-    for (const pat of [this.grass, this.walk, this.lot]) pat.setTransform(align);
+    for (const pat of [this.grass, this.walk, this.lot, this.grime, this.dirt, this.lawn]) pat.setTransform(align);
     const vx0 = this.ox / S - 200, vy0 = this.oy / S - 200, vx1 = (this.ox + bw) / S + 200, vy1 = (this.oy + bh) / S + 200;
     const vis = (x, y, ww, hh) => x + ww > vx0 && x < vx1 && y + hh > vy0 && y < vy1;
 
@@ -356,13 +359,27 @@ export class Game {
         if (l.pond) { const px = x0 + sw + 10, py = y0 + sw + 8; this.box(px + 2, py, 18, 12, P.cobalt); this.box(px, py + 2, 22, 8, P.cobalt); this.box(px + 3, py + 2, 14, 7, P.blue); this.box(px + 5, py + 3, 3, 1, P.white); }
         for (const t of l.trees) this.sprite(treeSprite(), t.x, t.y);
       } else {
-        b.fillStyle = this.lot; b.fillRect(x0 + sw, y0 + sw, s - 2 * sw, s - 2 * sw);
-        if (l.district) this.frameBox(x0 + sw, y0 + sw, s - 2 * sw, s - 2 * sw, dark(l.district.color));
+        const look = this.jobLook(l);
+        b.fillStyle = look === 'crime' ? this.dirt : look === 'biz' ? this.lawn : this.lot;
+        b.fillRect(x0 + sw, y0 + sw, s - 2 * sw, s - 2 * sw);
+        if (look === 'biz') {   // flower beds
+          const R = rng(l.seed ^ 0xf10);
+          for (let k = 0; k < 26; k++) {
+            const fx = x0 + sw + 1 + Math.floor(R() * (s - 2 * sw - 3)), fy = y0 + sw + 1 + Math.floor(R() * (s - 2 * sw - 3));
+            this.box(fx, fy, 1, 1, [P.pink, P.yellow, P.white, P.red, P.blue][k % 5]);
+          }
+        }
+        if (l.district) this.frameBox(x0 + sw, y0 + sw, s - 2 * sw, s - 2 * sw, look === 'crime' ? P.black : look === 'biz' ? l.district.color : dark(l.district.color));
       }
     }
     // street lamps with dithered light pools
-    const pool = lightPool(18, P.lavender, 0.32);
+    const pool = lightPool(18, P.lavender, 0.32), warm = lightPool(26, P.yellow, 0.26);
     for (const l of visLots) {
+      const look = this.jobLook(l);
+      if (look === 'biz') {
+        for (const [cx, cy] of [[l.door.x, l.door.y + 24], [l.x + 40, l.y + BLOCK + 8], [l.x + BLOCK - 40, l.y + BLOCK + 8]]) b.drawImage(warm, this.X(cx) - 26, this.Y(cy) - 26);
+      }
+      if (look === 'crime') continue;
       for (const [cx, cy] of [[l.x + 12, l.y + 12], [l.x + BLOCK - 12, l.y + 12], [l.x + 12, l.y + BLOCK - 12], [l.x + BLOCK - 12, l.y + BLOCK - 12]]) {
         const x = this.X(cx), y = this.Y(cy);
         b.drawImage(pool, x - 18, y - 18);
@@ -371,7 +388,7 @@ export class Game {
     for (const l of visLots) {
       for (const [cx, cy] of [[l.x + 12, l.y + 12], [l.x + BLOCK - 12, l.y + 12], [l.x + 12, l.y + BLOCK - 12], [l.x + BLOCK - 12, l.y + BLOCK - 12]]) {
         const x = this.X(cx), y = this.Y(cy);
-        this.box(x - 1, y - 1, 3, 3, P.black); this.box(x, y, 1, 1, P.cream);
+        this.box(x - 1, y - 1, 3, 3, P.black); this.box(x, y, 1, 1, this.jobLook(l) === 'crime' ? P.slate : P.cream);
       }
     }
     // door mats
@@ -471,6 +488,14 @@ export class Game {
     this.b.drawImage(img, x, y);
   }
 
+  jobLook(l) {
+    if (l.kind !== 'job') return null;
+    const st = this.h.status(l.problem.id);
+    if (st.state === 'open') return 'crime';
+    const e = this.celebElapsed(l.problem.id);
+    return e !== null && e < 3.2 ? 'crime' : 'biz';
+  }
+
   lotColor(l) {
     if (l.kind === 'safehouse') return P.lavender;
     if (l.kind === 'garage') return P.orange;
@@ -485,11 +510,25 @@ export class Game {
     const x = this.X(bb.x), y = this.Y(bb.y), w = this.X(bb.x + bb.w) - x, h = this.Y(bb.y + bb.h) - y;
     const f = l.kind === 'job' ? 13 : Math.max(8, Math.min(h - 12, Math.round(10 + (sub ? l.h * 0.6 : l.h) * 40)));
     const rh = h - f;
+    const look = this.jobLook(l);
+    let roof = l.roof, roofHi = l.roofHi, wall = l.wall;
+    if (look === 'crime') { roof = P.plumgray; roofHi = P.slate; wall = P.ink; }
+    else if (look === 'biz') { roof = l.district.color; roofHi = P.white; wall = dark(l.district.color); }
     this.box(x + 3, y + 3, w, h, P.black);           // drop shadow
     this.box(x - 1, y - 1, w + 2, h + 2, P.black);   // outline
     // roof
-    this.box(x, y, w, rh, l.roof);
-    this.box(x, y, w, 1, l.roofHi); this.box(x, y, 1, rh, l.roofHi);
+    this.box(x, y, w, rh, roof);
+    if (look === 'crime') {   // grimy, cracked, abandoned
+      this.b.fillStyle = this.grime; this.b.fillRect(x, y, w, rh);
+      const R0 = rng(l.seed ^ 0xc4ac);
+      for (let k = 0; k < 3; k++) {
+        let cx = x + 4 + Math.floor(R0() * (w - 8)), cy = y + 3 + Math.floor(R0() * (rh - 8));
+        for (let j = 0; j < 7; j++) { this.box(cx, cy, 1, 1, P.black); cx += R0() < 0.5 ? 1 : 0; cy += 1; }
+      }
+    } else if (look === 'biz') {  // fresh paint: a lighter inner band
+      this.box(x + 2, y + 2, w - 4, 1, roofHi); this.box(x + 2, y + 2, 1, rh - 5, roofHi);
+    }
+    this.box(x, y, w, 1, roofHi); this.box(x, y, 1, rh, roofHi);
     if (l.kind === 'filler') { for (let yy = y + 5; yy < y + rh - 4; yy += 6) this.box(x + 3, yy, w - 6, 1, dark(l.roof)); }
     for (const d of (sub ? [] : l.details)) {
       if (l.kind !== 'filler') continue;
@@ -497,11 +536,12 @@ export class Game {
       if (d.kind === 'ac') { this.box(px - 1, py - 1, 7, 6, P.black); this.box(px, py, 5, 4, P.silver); this.box(px, py + 3, 5, 1, P.slate); this.box(px + 2, py + 1, 1, 1, P.black); }
       else { this.box(px, py, 3, 3, P.black); this.box(px + 1, py + 1, 1, 1, P.slate); }
     }
-    this.box(x, y + rh - 2, w, 1, l.roofHi);
+    this.box(x, y + rh - 2, w, 1, roofHi);
     this.box(x, y + rh - 1, w, 1, P.black);
     // facade with windows
     const fy = y + rh;
-    this.box(x, fy, w, f, l.wall);
+    this.box(x, fy, w, f, wall);
+    if (look === 'crime') { this.b.fillStyle = this.grime; this.b.fillRect(x, fy, w, f); }
     const R = rng(l.seed + (sub ? 7 : 0));
     const flick = Math.floor(this.t / 3);
     // jobs: dark & closed while it's a crime scene, lights come on once cracked
@@ -517,8 +557,9 @@ export class Game {
       for (let wx = x + 2; wx + 3 <= x + w - 2; wx += 5) {
         const r = R(), lit = r < litP || (mode !== 'biz' && r < litP + 0.05 && (flick + wx) % 3 === 0);
         const c2 = mode === 'biz' ? business(l)[wi++ % 5 ? 'b' : 'neon'] : null;
-        this.box(wx, wy, 3, 3, lit ? (mode === 'biz' && wi % 7 === 0 ? c2 : P.yellow) : P.midnight);
+        this.box(wx, wy, 3, 3, lit ? (mode === 'biz' && wi % 7 === 0 ? c2 : P.yellow) : mode === 'crime' ? P.black : P.midnight);
         if (lit) this.box(wx, wy + 2, 3, 1, P.orange);
+        if (mode === 'crime' && !lit && r > 0.7) { this.box(wx - 1, wy + 1, 5, 1, P.brown); }
       }
     }
     if (l.kind === 'job' && !sub) {
@@ -546,6 +587,24 @@ export class Game {
     l._px = { x, y, w, h, rh };
   }
 
+  partyLights(l) {
+    const { x, y, w, rh } = l._px;
+    const cols = [P.red, P.yellow, P.green, P.blue, P.pink, P.orange];
+    const tick = Math.floor(this.t * 3);
+    let k = 0;
+    const bulb = (bx, by) => { const on = (k + tick) % 4 !== 0; this.box(bx, by, 1, 1, on ? cols[k % cols.length] : P.slate); k++; };
+    for (let bx = x + 1; bx < x + w - 1; bx += 3) bulb(bx, y - 2 + ((bx - x) % 6 < 3 ? 0 : 1));
+    for (let by = y + 2; by < y + rh - 2; by += 3) { bulb(x - 2, by); bulb(x + w + 1, by); }
+    // twinkling sparkles above the roof
+    const R = rng(l.seed ^ 0x5a7c);
+    for (let i = 0; i < 4; i++) {
+      const sx = x + 4 + Math.floor(R() * (w - 8)), sy = y - 6 - Math.floor(R() * 10), ph = R() * 6;
+      const tw = Math.floor(this.t * 2.2 + ph) % 4;
+      if (tw === 0) { this.box(sx, sy, 1, 1, P.white); this.box(sx - 1, sy, 3, 1, P.white); this.box(sx, sy - 1, 1, 3, P.white); }
+      else if (tw === 1) this.box(sx, sy, 1, 1, P.yellow);
+    }
+  }
+
   drawSign(l) {
     const { x, y, w, rh } = l._px, cx = x + (w >> 1);
     const col = this.lotColor(l);
@@ -563,7 +622,11 @@ export class Game {
     const maxLines = Math.max(1, Math.floor((rh - 19) / 9));
     if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].replace(/.{0,2}$/, '..'); }
     const top = y + Math.max(5, ((rh - 14 - lines.length * 9) >> 1) + 1);
-    lines.forEach((ln, i) => drawText(this.b, ln, cx, top + i * 9, P.white, { align: 'center' }));
+    const look = this.jobLook(l);
+    const bright = look === 'biz' && ['#ffec27', '#f3ef7d', '#a8e72e', '#ffccaa', '#fff1e8', '#ff9d81', '#00e436', '#ffa300'].includes(l.district.color);
+    const tcol = look === 'crime' ? P.silver : bright ? P.ink : P.white;
+    lines.forEach((ln, i) => drawText(this.b, ln, cx, top + i * 9, tcol, { align: 'center', shadow: bright ? null : P.black }));
+    if (look === 'biz') this.partyLights(l);
     if (st.state === 'open') {
       drawText(this.b, st.daily ? 'BOUNTY X2' : pr.difficulty.toUpperCase(), cx, y + rh - 13, st.daily ? P.yellow : DIFF_COLOR[pr.difficulty], { align: 'center' });
     } else neonSign(this, l, cx, y + rh - 13, e, st.state === 'rematch');
@@ -616,6 +679,10 @@ export class Game {
     for (const l of w.lots) {
       if (l.kind === 'filler' || l.kind === 'park') continue;
       const cx = mx(l.x + BLOCK / 2), cy = my(l.y + BLOCK / 2);
+      if (l.kind === 'job') {
+        ctx.fillStyle = this.jobLook(l) === 'biz' ? l.district.color : P.plumgray;
+        ctx.fillRect(mx(l.x), my(l.y), mx(l.x + BLOCK) - mx(l.x), my(l.y + BLOCK) - my(l.y));
+      }
       ctx.fillStyle = P.black; ctx.fillRect(cx - r - 1, cy - r - 1, 2 * r + 3, 2 * r + 3);
       ctx.fillStyle = this.lotColor(l); ctx.fillRect(cx - r, cy - r, 2 * r + 1, 2 * r + 1);
     }

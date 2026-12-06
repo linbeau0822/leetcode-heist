@@ -129,7 +129,7 @@ export function crimeScene(l) {
 export function business(l) {
   if (l.biz) return l.biz;
   const R = rng(hashStr(l.problem.id) ^ 0xb12);
-  const t = BIZ[hashStr(l.problem.id) % BIZ.length];
+  const t = BIZ[((l.problem.order ?? hashStr(l.problem.id)) * 5 + 3) % BIZ.length];
   const crowd = Array.from({ length: 1 + Math.floor(R() * 3) }, () => ({
     dx: (R() < 0.5 ? -1 : 1) * (22 + R() * 40), dy: 4 + R() * 8, outfit: [P.red, P.blue, P.green, P.pink, P.orange, P.white, P.lavender][Math.floor(R() * 7)],
     hair: HAIRS[Math.floor(R() * HAIRS.length)], skin: SKINS[Math.floor(R() * SKINS.length)], ph: R() * 6 }));
