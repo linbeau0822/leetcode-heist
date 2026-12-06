@@ -8,11 +8,17 @@ services:
     volumes:
       # your players, progress and saved solutions
       - heist-data:/data
-      # problems are read live: drop a new JSON in ./problems and it shows up in the city
+      # code and problems are read live from this folder: after `git pull`, the game
+      # refreshes itself and the server restarts on its own (no rebuild needed)
       - ./problems:/app/problems:ro
+      - ./web:/app/web:ro
+      - ./server:/app/server:ro
+      - ./tests:/app/tests:ro
+      - ./tools:/app/tools:ro
     environment:
       HEIST_RUN_TIMEOUT: "10"      # seconds for all tests of one submission
       HEIST_PARALLEL_RUNS: "2"     # how many submissions may compile/run at once
+      HEIST_RELOAD: "1"            # restart the server automatically when its code changes
       # AI coach: values come from a .env file next to this one (see .env.example)
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       HEIST_AI_PROVIDER: ${HEIST_AI_PROVIDER:-}

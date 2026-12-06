@@ -21,6 +21,9 @@ const App = {
 
   // ------------------------------------------------------------ login
   async showLogin() {
+    const auto = +sessionStorage.getItem('hc-autologin');   // after a hot reload, jump straight back in
+    sessionStorage.removeItem('hc-autologin');
+    if (auto) { try { await this.enter(auto); return; } catch (_) { /* fall back to the menu */ } }
     const players = await api.get('/api/players');
     const last = +localStorage.getItem('hc-player');
     $('#player-list').innerHTML = players.map(p => `<button class="player-btn" data-id="${p.id}"><span>${esc(p.name)}${p.id === last ? ' <small>(last played)</small>' : ''}</span><small>LV ${p.level} · $${money(p.cash)}</small></button>`).join('')
@@ -55,8 +58,32 @@ const App = {
     if (!this.state.player.total_heists) this.toast('Welcome to Heist City. Walk up to a glowing door and press E to case the job.', 'good', 6000);
     else if (this.state.daily && !this.state.solved[this.state.daily]) this.toast(`Daily contract: ${this.problem(this.state.daily).title} pays double today.`, 'good', 5000);
     setInterval(() => this.saveState(), 15000);
+    this.watchForUpdates();
     addEventListener('pagehide', () => api.beacon(`/api/player/${this.pid}/state`, { state: this.snapshot() }));
     this.gpsLoop();
+  },
+
+  // Hot reload: when the game's files change on the server, refresh as soon as it's safe.
+  async watchForUpdates() {
+    let base = null;
+    try { base = (await api.get('/api/version')).version; } catch (_) { return; }
+    setInterval(async () => {
+      try {
+        const v = (await api.get('/api/version')).version;
+        if (v !== base && !this.updatePending) {
+          this.updatePending = true;
+          if (this.overlays.length) this.toast('Update downloaded. It applies when you leave this screen.', 'good', 5000);
+          this.applyUpdateIfSafe();
+        }
+      } catch (_) { /* server restarting */ }
+    }, 3000);
+  },
+  applyUpdateIfSafe() {
+    if (!this.updatePending || this.overlays.length) return;
+    this.mission?.flushSave();
+    api.beacon(`/api/player/${this.pid}/state`, { state: this.snapshot() });
+    sessionStorage.setItem('hc-autologin', this.pid);
+    setTimeout(() => location.reload(), 300);
   },
 
   async refresh() {
@@ -130,6 +157,7 @@ const App = {
     $('#' + id).classList.add('hidden');
     this.overlays = this.overlays.filter(x => x !== id);
     if (!this.overlays.length) this.game?.setPaused(false);
+    this.applyUpdateIfSafe();
   },
   wire() {
     document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => this.closeOverlay(b.closest('.overlay').id));

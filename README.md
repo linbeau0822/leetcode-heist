@@ -20,6 +20,7 @@ Open **http://localhost:8080** and create a player. The first build takes a few 
 
 | Task | Command |
 | --- | --- |
+| Update to the latest version | `git pull` (the game refreshes itself and the server restarts on its own) |
 | Stop (progress is kept) | `docker compose down` |
 | Use another port | `HEIST_PORT=9000 docker compose up -d` |
 | Check all languages work | `docker compose run --rm heist-city python3 tests/selftest.py` |

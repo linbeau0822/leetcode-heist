@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
@@ -129,6 +130,8 @@ class Handler(BaseHTTPRequestHandler):
             path = urlparse(self.path).path
             if not path.startswith("/api/"):
                 return self.static(path)
+            if path == "/api/version":
+                return self.send_json({"version": web_version()})
             if path == "/api/meta":
                 return self.send_json({"languages": runner.available_languages(), "ai": coach.config(),
                                        "problems": [summary(p) for p in problems.ordered()], "shop": SHOP})
@@ -293,6 +296,39 @@ def _debug_run(self, pid, data):
 Handler.debug_run = _debug_run
 
 
+def _files(*dirs, exts=(".py",)):
+    out = {}
+    for d in dirs:
+        for root, _, names in os.walk(d):
+            for n in names:
+                if n.endswith(exts):
+                    path = os.path.join(root, n)
+                    try:
+                        out[path] = os.path.getmtime(path)
+                    except OSError:
+                        pass
+    return out
+
+
+def web_version():
+    """Changes whenever any game file changes; the browser polls it to hot-reload."""
+    files = _files(WEB, exts=(".js", ".css", ".html", ".woff"))
+    return "%d-%d" % (len(files), int(max(files.values(), default=0) * 1000))
+
+
+def _watch_server():
+    """Restart this process when server code changes (HEIST_RELOAD=1)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    before = _files(here)
+    while True:
+        time.sleep(1)
+        now = _files(here)
+        if now != before:
+            time.sleep(0.3)   # let a git pull finish writing
+            print("server code changed, restarting...", flush=True)
+            os.execv(sys.executable, [sys.executable] + sys.argv)
+
+
 def main():
     port = int(os.environ.get("PORT", "8080"))
     host = os.environ.get("HOST", "0.0.0.0")
@@ -300,6 +336,9 @@ def main():
     ai = coach.config()
     print("Heist City on http://localhost:%d  |  %d problems  |  %s" % (port, len(problems.all()), langs), flush=True)
     print("AI coach: %s" % ("%s (%s)" % (ai["provider"], ai["model"]) if ai["enabled"] else "off (set ANTHROPIC_API_KEY to enable)"), flush=True)
+    if os.environ.get("HEIST_RELOAD") == "1":
+        threading.Thread(target=_watch_server, daemon=True).start()
+        print("Hot reload: on", flush=True)
     ThreadingHTTPServer((host, port), Handler).serve_forever()
 
 
