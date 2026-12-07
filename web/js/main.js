@@ -48,6 +48,15 @@ const App = {
       else this.toast("Couldn't reach LeetCode right now. Your solves are saved and sync when it's back.", '', 5000);
       return;
     }
+    if (this.hasExt()) {   // logged in to leetcode.com in this browser? Then connect without asking.
+      const r = await this.extCall({ type: 'connect', pid, interactive: false });
+      if (r.ok) {
+        await this.enter(pid);
+        this.lc = r.lc;
+        this.toast(`LeetCode connected as ${r.lc.username}. Every vault you crack is synced.`, 'good', 3500);
+        return;
+      }
+    }
     const box = $('#lc-step');
     $('.login-box:not(#lc-step)').classList.add('hidden');
     box.classList.remove('hidden');
@@ -69,16 +78,38 @@ const App = {
       this.toast('Playing without LeetCode for now. Your solves are kept and sync once you connect (Safehouse, J).', '', 5000);
     });
   },
+  // The "Heist City: LeetCode Login" browser extension (extension/ in the repo) marks the page when installed.
+  hasExt() { return document.documentElement.getAttribute('data-heist-lc') === '1'; },
+  extCall(msg, ms = 20000) {
+    return new Promise((resolve) => {
+      const id = Math.random().toString(36).slice(2);
+      const done = (r) => { removeEventListener('message', on); clearTimeout(t); resolve(r); };
+      const on = (e) => { if (e.source === window && e.data?.source === 'heist-lc-ext' && e.data.id === id) done(e.data); };
+      const t = setTimeout(() => done({ ok: false, error: "The LeetCode extension didn't answer. Try reloading the page." }), ms);
+      addEventListener('message', on);
+      window.postMessage({ source: 'heist-city', id, ...msg }, '*');
+    });
+  },
   // Connect form shared by the login screen and the Safehouse. onSkip is optional.
   lcForm(host, pid, onDone, onSkip) {
-    host.innerHTML = `<div class="lc-form">
+    const manual = `<div class="lc-manual">
       <input class="lc-session" placeholder="LEETCODE_SESSION cookie" autocomplete="off" spellcheck="false">
       <input class="lc-csrf" placeholder="csrftoken cookie" autocomplete="off" spellcheck="false">
-      <div class="row"><button class="btn primary lc-go">Connect</button>${onSkip ? '<button class="btn ghost lc-skip">Skip for now</button>' : ''}</div>
-      <details><summary>Where do I find these?</summary>Log in on leetcode.com in your browser, open DevTools (F12) →
-      <b>Application</b> (Chrome/Edge) or <b>Storage</b> (Firefox) → <b>Cookies</b> → https://leetcode.com, and copy the values of
-      <b>LEETCODE_SESSION</b> and <b>csrftoken</b>. They're kept in the game's database on this computer and only sent to leetcode.com.</details>
-      <div class="err"></div></div>`;
+      <div class="row"><button class="btn lc-go">Connect with cookies</button></div>
+      <p class="muted">On leetcode.com (logged in): DevTools (F12) → Application → Cookies → https://leetcode.com, copy
+      <b>LEETCODE_SESSION</b> and <b>csrftoken</b>.</p></div>`;
+    const skip = onSkip ? '<button class="btn ghost lc-skip">Skip for now</button>' : '';
+    host.innerHTML = this.hasExt()
+      ? `<div class="lc-form"><div class="row"><button class="btn primary lc-auto">Log in with LeetCode</button>${skip}</div>
+          <p class="muted lc-note">Opens leetcode.com if you aren't logged in there. After you log in, the game connects by itself and
+          stays connected, even when LeetCode renews your session.</p>
+          <details><summary>Paste cookies instead</summary>${manual}</details><div class="err"></div></div>`
+      : `<div class="lc-form"><p><b>One-click login:</b> add the Heist City extension to Chrome, Edge, Brave or Arc (one time):</p>
+          <ol class="lc-steps"><li>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</li>
+          <li>Click <b>Load unpacked</b> and choose the <code>extension</code> folder inside your <code>leetcode-heist</code> folder.</li>
+          <li>Come back here and reload the page.</li></ol>
+          <div class="row"><button class="btn primary lc-reload">I installed it, reload</button>${skip}</div>
+          <details><summary>Paste cookies instead</summary>${manual}</details><div class="err"></div></div>`;
     const err = host.querySelector('.err');
     host.querySelector('.lc-go').onclick = async () => {
       err.textContent = 'Checking with LeetCode...';
@@ -88,12 +119,35 @@ const App = {
         onDone(r);
       } catch (e) { err.textContent = e.message; }
     };
+    const reload = host.querySelector('.lc-reload');
+    if (reload) reload.onclick = () => { localStorage.setItem('hc-player', pid); location.reload(); };
+    const auto = host.querySelector('.lc-auto');
+    if (auto) auto.onclick = async () => {
+      err.textContent = '';
+      auto.disabled = true;
+      const r = await this.extCall({ type: 'connect', pid, interactive: true });
+      if (r.ok) return onDone(r.lc);
+      if (!r.waiting) { auto.disabled = false; err.textContent = r.error || "Couldn't connect."; return; }
+      host.querySelector('.lc-note').innerHTML = '<b>Log in on the LeetCode tab that just opened.</b> This screen continues by itself once you\'re in.';
+      const t0 = Date.now();
+      const poll = setInterval(async () => {
+        if (!host.isConnected || Date.now() - t0 > 15 * 60 * 1000) { clearInterval(poll); auto.disabled = false; return; }
+        try {
+          const lc = await api.get(`/api/player/${pid}/leetcode`);
+          if (lc.linked && !lc.expired) { clearInterval(poll); onDone(lc); }
+        } catch (_) { /* keep waiting */ }
+      }, 2000);
+    };
     if (onSkip) host.querySelector('.lc-skip').onclick = onSkip;
   },
   // Silent reconnect (hot reload): only speaks up if the session expired.
   async checkLeetCode() {
     try {
       this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'check' });
+      if (this.lc.check !== 'ok' && this.lc.check !== 'unreachable' && this.hasExt()) {
+        const r = await this.extCall({ type: 'connect', pid: this.pid, interactive: false });
+        if (r.ok) { this.lc = r.lc; return; }
+      }
       if (this.lc.check === 'expired') this.toast('Your LeetCode session expired. Log back in from the Safehouse (J); your solves wait until then.', 'bad', 6000);
     } catch (_) { /* offline: try again next login */ }
   },
@@ -421,7 +475,11 @@ const App = {
       ${n('error') ? `<span class="lc-error">${n('error')} couldn't sync</span>` : ''}
       ${n('rejected') ? `<span class="lc-rejected">${n('rejected')} rejected by LeetCode</span>` : ''}
       <button class="btn small ghost" id="lc-unlink">Disconnect</button>`;
-    $('#lc-unlink').onclick = async () => { this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'unlink' }); this.openSafehouse(); };
+    $('#lc-unlink').onclick = async () => {
+      if (this.hasExt()) await this.extCall({ type: 'forget', pid: this.pid }, 3000);   // or it would log straight back in
+      this.lc = await api.post(`/api/player/${this.pid}/leetcode`, { op: 'unlink' });
+      this.openSafehouse();
+    };
     if (pending) this.pollLeetCodeQueue();
   },
   pollLeetCodeQueue() {

@@ -217,6 +217,9 @@ input[type=text], .new-player input, .custom textarea { flex: 1; background: var
 .lc-form details summary { cursor: pointer; color: var(--blue); }
 .lc-form .err { color: var(--red); }
 .lc-form .err:empty { display: none; }
+.lc-form p { margin: 0; }
+.lc-steps { margin: 0; padding-left: 24px; line-height: 1.6; }
+.lc-manual { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .safe-lc .lc-form { flex-basis: 100%; }
 .safe-lc { padding: 8px 16px; border-bottom: 4px solid var(--white); background: var(--midnight); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .safe-lc .lc-title { color: var(--orange); }

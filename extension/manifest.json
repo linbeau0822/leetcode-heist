@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Heist City: LeetCode Login",
+  "version": "1.0.0",
+  "description": "Logs Heist City into your LeetCode account and keeps the session fresh, so every cracked vault syncs to leetcode.com.",
+  "permissions": ["cookies", "storage", "alarms"],
+  "host_permissions": ["https://leetcode.com/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["http://localhost/*", "http://127.0.0.1/*"], "js": ["bridge.js"], "run_at": "document_start" }
+  ],
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+}
